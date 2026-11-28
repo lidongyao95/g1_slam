@@ -120,12 +120,20 @@ class WalkingSim(Sensors):
         for mocap in self.fixed_ids:
             x,y,z=self.data.mocap_pos[mocap]
             if z>0:extra.append((x,y,.30,.30))
-        if self.cast:extra.extend(r[:4] for r in self.cast.rectangles(self.data.time))
+        discs=[]
+        if self.cast:
+            # People and tables are round; measuring to their bounding square would report
+            # a touch when the robot passes a corner that is not there.
+            discs=self.cast.discs(self.data.time)
+            extra.extend(r[:4] for r,m in zip(self.cast.rectangles(self.data.time),self.cast.movers) if not m.round)
         r=np.vstack([self.scene_rectangles,extra]) if extra else self.scene_rectangles
         gap=np.abs(points[:,None,:]-r[None,:,:2])-r[None,:,2:]
         outside=np.linalg.norm(np.maximum(gap,0.),axis=2)
         inside=np.minimum(gap.max(axis=2),0.)
-        return float((outside+inside).min())
+        nearest=float((outside+inside).min())
+        for x,y,radius in discs:
+            nearest=min(nearest,float(np.hypot(points[:,0]-x,points[:,1]-y).min()-radius))
+        return nearest
     def count_contacts(self):
         """Count checks (50 a second) in which the robot touches anything but the floor."""
         for contact in self.data.contact:

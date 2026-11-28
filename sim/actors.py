@@ -36,6 +36,11 @@ class Cast:
         return [(x, y, *mover.half_extent, mover.height)
                 for mover, (x, y) in zip(self.movers, self.positions(now))]
 
+    def discs(self, now):
+        """x, y, radius of the round movers (people, tables), for measuring clearance."""
+        return [(x, y, mover.half_extent[0])
+                for mover, (x, y) in zip(self.movers, self.positions(now)) if mover.round]
+
     def markers(self, now, stamp):
         """The true class, place and size of every mover, in the map frame."""
         message = MarkerArray()
