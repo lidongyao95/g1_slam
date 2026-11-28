@@ -18,7 +18,7 @@ case "${1:-}" in
         mkdir -p "$overlay"
         downloads=$(mktemp -d)
         trap 'rm -rf -- "$downloads"' EXIT
-        (cd "$downloads" && apt-get download "$@")
+        (cd "$downloads" && apt-get -o APT::Sandbox::User=root download "$@")
         for package in "$downloads"/*.deb; do
             dpkg-deb -x "$package" "$overlay"
             echo "已解包 $(basename "$package")"

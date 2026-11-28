@@ -123,7 +123,8 @@ if ! open3d_runtime_ok; then
     trap 'rm -rf -- "$download_dir"' EXIT
     (
         cd "$download_dir"
-        apt-get download \
+        # Inside the no-sudo overlay apt runs as a mapped root and cannot drop privileges.
+        apt-get -o APT::Sandbox::User=root download \
             'libopen3d-dev=0.14.1+dfsg-7build3' \
             'libopen3d0.14=0.14.1+dfsg-7build3' \
             'libfilament1.9=1.9.25+dfsg2-4build1' \
