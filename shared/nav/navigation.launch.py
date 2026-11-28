@@ -102,6 +102,8 @@ def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacle
   layer=params[name][name]['ros__parameters'].get('obstacle_layer',{})
   for source_name in str(layer.get('observation_sources','')).split():
    layer[source_name].update(min_obstacle_height=ground_z+.15,max_obstacle_height=ground_z+1.8)
+  # The layer has limits of its own (0 to 2 m by default) besides those of its sources.
+  if layer:layer.update(min_obstacle_height=ground_z,max_obstacle_height=ground_z+2.)
  handle=tempfile.NamedTemporaryFile('w',prefix='g1_nav_params_',suffix='.yaml',delete=False)
  if real_navigation:
   tree=Path(handle.name).with_suffix('.xml')
