@@ -51,8 +51,8 @@ class Sweep(Node):
         self.pose = (stamp, p.x, p.y, p.z, (q.w, q.x, q.y, q.z))
 
     def on_extent(self, msg):
-        # Keep the widest reach seen on each side: xmin, xmax, ymin, ymax.
-        low_high = [min, max, min, max]
+        # Keep the widest reach seen: xmin, xmax, ymin, ymax, then twelve directions.
+        low_high = [min, max, min, max] + [max] * 12
         self.extent = list(msg.data) if self.extent is None else [
             pick(old, new) for pick, old, new in zip(low_high, self.extent, msg.data)]
 

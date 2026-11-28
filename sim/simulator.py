@@ -141,7 +141,11 @@ class WalkingSim(Sensors):
         forward=self.data.site_xmat[self.imu_site].reshape(3,3)[:2,0]
         forward=forward/np.linalg.norm(forward)
         along=offset@forward;across=offset@np.array([-forward[1],forward[0]])
-        return [float(along.min()),float(along.max()),float(across.min()),float(across.max())]
+        # After the four extents: how far the body reaches in each of twelve 30-degree
+        # directions, counted anticlockwise from straight ahead.
+        sector=np.floor((np.arctan2(across,along)%(2*np.pi))/(np.pi/6)).astype(int)
+        reach=np.zeros(12);np.maximum.at(reach,sector,np.hypot(along,across))
+        return [float(along.min()),float(along.max()),float(across.min()),float(across.max()),*reach.tolist()]
     def start_actors(self,req,res):
         if self.cast:self.cast.start(self.data.time)
         res.success=True
