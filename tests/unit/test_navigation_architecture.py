@@ -91,7 +91,7 @@ class ArchitectureTests(unittest.TestCase):
                                 a for a in actions if isinstance(a, ExecuteProcess)) for a in actions))
 
     def test_simulation_keeps_full_control_stack_and_direct_input(self):
-        actions = self.launch(mode='full', robot_frame='', map_yaml='', use_sim_time='')
+        actions = self.launch(mode='full', robot_frame='', map_yaml='/sim/map.yaml', use_sim_time='')
         self.assertEqual(self.nodes(actions), ['map_server', 'controller_server', 'planner_server',
             'behavior_server', 'bt_navigator', 'g1_navigation_rviz'])
         self.assertFalse(any(isinstance(a, ExecuteProcess) for a in actions))
