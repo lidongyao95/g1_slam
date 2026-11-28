@@ -175,6 +175,10 @@ def launch_setup(context):
   remap=[('cmd_vel','/g1/navigation/cmd_vel' if mode=='real' else 'cmd_vel_nav')] if name in ('controller_server','behavior_server') else []
   actions.append(Node(package=package,executable=executable,name=name,output='screen',
                       parameters=[params],remappings=remap))
+ # A profile that has a speed_governor section gets the node that limits speed near obstacles.
+ if 'speed_governor' in yaml.safe_load(Path(params).read_text()):
+  actions.append(ExecuteProcess(cmd=['/usr/bin/python3',str(repo/'shared/nav/speed_governor.py'),
+                                     '--ros-args','--params-file',params],output='screen'))
  actions.append(Node(package='rviz2',executable='rviz2',name='g1_navigation_rviz',output='screen',
                      arguments=['-d',str(repo/'shared/nav/navigation.rviz')],
                      parameters=[{'use_sim_time':use_sim_time}],condition=IfCondition(LaunchConfiguration('rviz'))))
