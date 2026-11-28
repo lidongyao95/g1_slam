@@ -91,12 +91,15 @@ static std::vector<Eigen::Matrix4d> correlate(const Cloud &source,const Cloud &t
             Eigen::Matrix4d transform=Eigen::Matrix4d::Identity();
             transform.block<3,3>(0,0)=rotation; transform.block<3,1>(0,3)=translation;
             top.push_back({score,transform});
-            if(top.size()>100) {
+            if(top.size()>300) {
                 std::sort(top.begin(),top.end(),[](const Seed&a,const Seed&b){return a.score>b.score;});
-                top.resize(60);cutoff=top.back().score;
+                top.resize(180);cutoff=top.back().score;
             }
         }
     }
+    // A room looks like itself when shifted along a wall, so many seeds tie near the top.
+    // Keep enough of them that a second place which fits equally well is not crowded out:
+    // with 20 the copy of the map in the ambiguity test was missed and one place accepted.
     std::sort(top.begin(),top.end(),[](const Seed&a,const Seed&b){return a.score>b.score;});
     std::vector<Eigen::Matrix4d> result;
     for(const auto &seed:top) {
@@ -104,7 +107,7 @@ static std::vector<Eigen::Matrix4d> correlate(const Cloud &source,const Cloud &t
         for(const auto &existing:result) if((seed.transform.block<3,1>(0,3)-existing.block<3,1>(0,3)).norm()<1. &&
             angle(seed.transform,existing)<15*M_PI/180) {near=true;break;}
         if(!near) result.push_back(seed.transform);
-        if(result.size()==20) break;
+        if(result.size()==40) break;
     }
     return result;
 }
