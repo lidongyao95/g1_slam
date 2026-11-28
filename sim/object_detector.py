@@ -7,8 +7,7 @@ Each lidar cloud is put into the map frame. Points on the floor, above head heig
 or on something the map already shows are dropped. What is left is grouped into
 objects, and each object is named from its shape:
 
-  person   narrow and tall, or anything that has moved: walked off, or shifted about
-           on the spot while the robot stood and watched (nobody stands perfectly still)
+  person   narrow and tall, or anything that has walked off
   panel    thin and long
   table    round when seen from above, table height
   box      anything else of furniture size
@@ -43,9 +42,11 @@ CELL = 0.08          # grid used to group points into objects (m)
 MAP_MARGIN = 0.12    # points this close to a wall on the map belong to the wall (m) ...
 MARGIN_PER_METRE = 0.01   # ... plus this much per metre from the lidar: a small error in
                           # heading moves a far point more
-RESTLESS = 0.03      # an object whose middle wanders this much while the robot stands is alive (m).
-                     # Measured within 3 m with the robot standing: box 0.011-0.017, table
-                     # 0.004-0.008, panel 0.004-0.006; a standing person in the simulation 0.05.
+RESTLESS = 0.03      # --person-by motion only: an object whose middle wanders this much while the
+                     # robot stands is taken to be alive (m). A standing person in the simulation
+                     # sways 0.05; a box 3 m away measured 0.011-0.017, a table 0.004-0.008. It
+                     # is not reliable: at 4 m in a doorway, boxes, tables and panels wandered
+                     # past the threshold too and were called people in half the runs or more.
 STALE = 2.0          # a part of an object not seen for this long is "where it used to be" (s)
 SIGHT = 5.0          # objects are only looked for this close to the lidar (m): farther off
                      # there are too few points on them to name them or to see them shift.
@@ -264,7 +265,8 @@ def main():
     parser.add_argument('--map-dir', required=True)
     parser.add_argument('--person-by', choices=('shape', 'motion', 'both'),
                         default=os.environ.get('G1_DETECTOR_PERSON', 'both'),
-                        help='what makes a person: its shape, having moved, or either')
+                        help="what makes a person: its shape, having moved, or either. 'motion' also "
+                             'counts shifting about on the spot (experimental)')
     args = parser.parse_args()
     static = StaticMap(args.map_dir)
     rclpy.init(args=[])
@@ -320,7 +322,7 @@ def main():
                                 np.concatenate([height for _, _, height in recent])):
             key, shape, moved = tracks.update(xy, height, now)
             restless = tracks.restlessness(key, fresh, now)
-            if standing and restless is not None:
+            if standing and restless is not None and args.person_by == 'motion':
                 moved = tracks.alive(key, restless > RESTLESS) or moved
             kind = classify(shape, moved, args.person_by)
             tracks.items[key]['kind'] = kind
