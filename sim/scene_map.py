@@ -18,10 +18,12 @@ import scenes
 IMU_HEIGHT = 0.793      # pelvis IMU above the floor when the robot stands
 
 
-def surface_points(scene, spacing=0.05):
-    """Sample the floor and every box face, as a lidar map of the empty scene would look."""
+def surface_points(scene, spacing=0.025):
+    """Sample the floor and every box face, as a lidar map of the empty scene would look.
+
+    The spacing is half the map resolution so every wall cell receives a point."""
     x0, x1, y0, y1 = scene.floor
-    xs, ys = np.meshgrid(np.arange(x0, x1, spacing * 1.6), np.arange(y0, y1, spacing * 1.6))
+    xs, ys = np.meshgrid(np.arange(x0, x1, .08), np.arange(y0, y1, .08))
     points = [np.column_stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)])]
     for box in scene.boxes:
         centre = np.array([box.x, box.y, box.height / 2])
