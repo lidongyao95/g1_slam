@@ -79,6 +79,9 @@ def office():
         'door-forever': [Mover('person', [(11, 5.5, 0)], name='visitor')],
         # A box is left in that door.
         'box-door': [Mover('box', [(11, 5.5, 0)], name='parcel')],
+        # A round table or a panel is left there instead.
+        'table-door': [Mover('table', [(11, 5.5, 0)], name='table')],
+        'panel-door': [Mover('panel', [(11, 5.5, 0)], name='panel')],
         # Someone stands in the passage between rooms A and B; the corridor is another way round.
         'passage': [Mover('person', [(7, 1.7, 0)], name='colleague')],
         # One of each kind of thing along the corridor, for testing what the lidar makes of them.

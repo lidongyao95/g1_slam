@@ -68,6 +68,8 @@ class Probe(Node):
    if near and min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).text:
     best=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty))
     r=math.hypot(tx-x,ty-y);bucket='0-3 m' if r<3 else '3-6 m' if r<6 else '6+ m'
+    past=next((row for row in reversed(self.trace) if row[8] is not None and self.trace[-1][0]-row[0]>4.),None)
+    bucket=('robot still, ' if past and math.hypot(past[8]-x,past[9]-y)<.05 else 'robot walking, ')+bucket
     self.restless.setdefault(truth.ns,{}).setdefault(bucket,[]).append(float(best.text))
    counts=self.naming.setdefault(truth.ns,{})
    counts[called]=counts.get(called,0)+1
