@@ -31,6 +31,7 @@ class Scene:
     goals: dict = field(default_factory=dict)
     obstacle: tuple = (2.2, 0.4)      # where the test obstacle appears when it is switched on
     route: list = field(default_factory=list)   # corners the mapping gantry visits, starting at `start`
+    corridor: float = 0.0             # width of the narrowest corridor in metres; 0 for open scenes
 
 
 def room():
@@ -130,7 +131,7 @@ def maze_loop(corridor=1.0, size=5):
                  goals={'opposite': cell_center(size - 1, size - 1, pitch),
                         'side': cell_center(size - 1, 0, pitch)},
                  obstacle=cell_center(size // 2, 0, pitch),
-                 route=traverse(size, size, edges, pitch))
+                 route=traverse(size, size, edges, pitch), corridor=corridor)
 
 
 def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
@@ -174,7 +175,7 @@ def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
                  goals={'opposite': cell_center(columns - 1, rows - 1, pitch),
                         'side': cell_center(columns - 1, 0, pitch)},
                  obstacle=cell_center(columns // 2, rows // 2, pitch),
-                 route=traverse(columns, rows, edges, pitch))
+                 route=traverse(columns, rows, edges, pitch), corridor=corridor)
 
 
 SCENES = {

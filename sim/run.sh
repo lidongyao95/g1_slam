@@ -220,6 +220,9 @@ run_navigation() {
     stand_up
     local profile_arg=()
     [[ "$profile" == base ]] || profile_arg=("profile:=$profile")
+    local corridor
+    corridor=$(scene_tool corridor "$scene")
+    [[ -z "$corridor" ]] || profile_arg+=("corridor_width:=$corridor")
     [[ -z "$extra_params" ]] || profile_arg+=("extra_params:=$extra_params")
     start_bg nav2 "$sim/start.sh" navigation "map_yaml:=$map_dir/map.yaml" "rviz:=$rviz" "${profile_arg[@]}"
     wait_ready nav --node map_server --node planner_server --node controller_server --node bt_navigator --seconds 60

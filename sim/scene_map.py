@@ -36,6 +36,8 @@ def main():
     commands.add_parser('list', help='print the scene names')
     start = commands.add_parser('start', help='print the start pose of a scene: x y yaw')
     start.add_argument('scene')
+    corridor = commands.add_parser('corridor', help='print the narrowest corridor width of a scene, or nothing')
+    corridor.add_argument('scene')
     which = commands.add_parser('scene', help='print the scene a saved map belongs to')
     which.add_argument('map_dir', type=Path)
     origin = commands.add_parser('origin', help='record where mapping began')
@@ -54,6 +56,9 @@ def main():
 
     if args.command == 'list':
         print(' '.join(scenes.SCENES))
+    elif args.command == 'corridor':
+        width = scenes.load(args.scene).corridor
+        print(width if width else '')
     elif args.command == 'start':
         print(*scenes.load(args.scene).start)
     elif args.command == 'origin':
