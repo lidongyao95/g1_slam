@@ -98,7 +98,7 @@ def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacle
  # The costmaps take obstacle heights in the map frame, whose zero is where the lidar was
  # when mapping began, not the floor. Count every source's heights from the floor instead:
  # otherwise a table or box below lidar height is never marked.
- for name in ('local_costmap','global_costmap'):
+ for name in ('local_costmap','global_costmap') if ground_z else ():
   layer=params[name][name]['ros__parameters'].get('obstacle_layer',{})
   for source_name in str(layer.get('observation_sources','')).split():
    layer[source_name].update(min_obstacle_height=ground_z+.15,max_obstacle_height=ground_z+1.8)
