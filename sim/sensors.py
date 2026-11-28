@@ -4,6 +4,7 @@
 The upstream robot model is included unchanged. Ground truth is published for
 evaluation only and never enters FAST-LIO.
 """
+import os
 import array
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -95,8 +96,12 @@ class Sensors(Node):
         # is shifted by a random fraction of its spacing, so over a second the rays cover the
         # view far more finely than one scan does. The MID-360 on the robot does the same with
         # its non-repeating scan pattern, at about 20000 points a scan.
-        self.ray_azimuth = np.linspace(-np.pi, np.pi, 240, endpoint=False)
-        self.ray_elevation = np.deg2rad(np.linspace(-52, 25, 32))
+        # G1_LIDAR_RAYS=400x50 (round x up-and-down) and G1_LIDAR_SHIFT=0 change the pattern,
+        # for comparing densities.
+        around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '240x32').split('x'))
+        self.ray_shift = os.environ.get('G1_LIDAR_SHIFT', '1') != '0'
+        self.ray_azimuth = np.linspace(-np.pi, np.pi, around, endpoint=False)
+        self.ray_elevation = np.deg2rad(np.linspace(-52, 25, upward))
         self.ray_random = np.random.default_rng(0)
         self.rays = self.ray_pattern(0., 0.)
         # Scene geometry is in group 2, so the lidar never hits the robot's own body.
@@ -142,9 +147,10 @@ class Sensors(Node):
             self.next_scan = self.data.time + .1
             rotation = self.data.site_xmat[self.imu_site].reshape(3, 3)
             origin = self.data.site_xpos[self.imu_site] + rotation @ np.array([0., 0., .45])
-            self.rays = self.ray_pattern(
-                self.ray_random.uniform(0, self.ray_azimuth[1] - self.ray_azimuth[0]),
-                self.ray_random.uniform(0, self.ray_elevation[1] - self.ray_elevation[0]))
+            if self.ray_shift:
+                self.rays = self.ray_pattern(
+                    self.ray_random.uniform(0, self.ray_azimuth[1] - self.ray_azimuth[0]),
+                    self.ray_random.uniform(0, self.ray_elevation[1] - self.ray_elevation[0]))
             directions = np.ascontiguousarray(self.rays @ rotation.T)
             distances = np.empty(len(directions))
             geomids = np.empty(len(directions), dtype=np.int32)
