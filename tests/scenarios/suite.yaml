@@ -52,4 +52,5 @@ stages:
       - {name: lidar-panel-in-door, run: sim nav --scene office --goal d --actors panel-door --detector --timeout 90, expect: aborted}
       - {name: lidar-person-in-passage, run: sim nav --scene office --goal b --actors passage --detector --timeout 150}
       - {name: lidar-gallery, run: sim nav --scene office --goal corridor --actors gallery --detector --timeout 150, repeat: 2, min_clearance: 0.03}
+      - {name: lidar-person-crossing, run: sim nav --scene office --goal corridor --actors crossing --detector --timeout 150, repeat: 2}
       - {name: lidar-person-walking, run: sim nav --scene office --goal corridor --actors corridor --detector --timeout 150}

@@ -21,9 +21,10 @@ Four things make up for what one scan cannot show:
     handful of points on a person eight metres away and one line across a table top.
   - Each object keeps everything that has been seen of it while it stood still, so its
     outline fills in as the robot walks past and sees more sides.
-  - Someone who is walking is expected to keep walking: the places they will reach in
-    the next two seconds are marked for the costmaps too, so the robot steps out of
-    the way before they arrive and not when they are in front of it.
+  - With --predict SECONDS, the places a walking person will reach in that time are marked
+    for the costmaps too. Off by default: with someone crossing the corridor again and
+    again it did not keep the robot farther from them (0.07-0.10 m either way, five runs
+    each) and the runs took longer (median 54 s against 39 s), because the robot waited more.
   - Objects are remembered for a while after they drop out of view, and their
     outlines are published as points on /g1/object_cloud for the costmaps. The lidar
     sits high and cannot see a low object right beside the robot; without this the
@@ -300,8 +301,8 @@ def main():
                         default=os.environ.get('G1_DETECTOR_PERSON', 'both'),
                         help="what makes a person: its shape, having moved, or either. 'motion' also "
                              'counts shifting about on the spot (experimental)')
-    parser.add_argument('--predict', type=float, default=float(os.environ.get('G1_DETECTOR_PREDICT', '2.0')),
-                        help='seconds ahead that a walking person is expected to keep walking; 0 turns it off')
+    parser.add_argument('--predict', type=float, default=float(os.environ.get('G1_DETECTOR_PREDICT', '0')),
+                        help='also mark where a walking person will be this many seconds ahead (experimental; off by default)')
     args = parser.parse_args()
     static = StaticMap(args.map_dir)
     rclpy.init(args=[])
