@@ -245,6 +245,11 @@ run_navigation() {
     local corridor
     corridor=$(scene_tool corridor "$scene")
     [[ -z "$corridor" ]] || profile_arg+=("corridor_width:=$corridor")
+    # A walked map's zero height is where the lidar was when mapping began; tell the costmaps
+    # where the floor is. The lightweight simulator's floor is at zero.
+    if [[ -z "$lite" ]]; then
+        profile_arg+=("ground_z:=$(/usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["floor_z"])' "$map_dir/metadata.json")")
+    fi
     [[ -z "$extra_params" ]] || profile_arg+=("extra_params:=$extra_params")
     start_bg nav2 "$sim/start.sh" navigation "map_yaml:=$map_dir/map.yaml" "rviz:=$rviz" "${profile_arg[@]}"
     wait_ready nav --node map_server --node planner_server --node controller_server --node bt_navigator --seconds 60

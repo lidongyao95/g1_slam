@@ -95,6 +95,13 @@ def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacle
   navigator=params['bt_navigator']['ros__parameters']
   navigator['plugin_lib_names']=['nav2_compute_path_to_pose_action_bt_node','nav2_follow_path_action_bt_node',
                                  'nav2_rate_controller_bt_node','nav2_pipeline_sequence_bt_node']
+ # The costmaps take obstacle heights in the map frame, whose zero is where the lidar was
+ # when mapping began, not the floor. Count every source's heights from the floor instead:
+ # otherwise a table or box below lidar height is never marked.
+ for name in ('local_costmap','global_costmap'):
+  layer=params[name][name]['ros__parameters'].get('obstacle_layer',{})
+  for source_name in str(layer.get('observation_sources','')).split():
+   layer[source_name].update(min_obstacle_height=ground_z+.15,max_obstacle_height=ground_z+1.8)
  handle=tempfile.NamedTemporaryFile('w',prefix='g1_nav_params_',suffix='.yaml',delete=False)
  if real_navigation:
   tree=Path(handle.name).with_suffix('.xml')
@@ -166,7 +173,7 @@ def launch_setup(context):
  if profile:
   profile=repo/'shared/nav'/f'{profile}.yaml'
   if not profile.is_file():raise ValueError(f'Unknown navigation profile: {profile}')
- ground_z=float(LaunchConfiguration('ground_z').perform(context)) if mode=='real' else 0.
+ ground_z=float(LaunchConfiguration('ground_z').perform(context))
  if not math.isfinite(ground_z):raise ValueError('ground_z must be finite')
  params=rewrite_params(LaunchConfiguration('params_file').perform(context),use_sim_time,map_yaml,
                        robot_frame,planning_obstacles=mode in ('plan','real'),real_navigation=mode=='real',
@@ -216,7 +223,7 @@ def generate_launch_description():
          description='full for simulation, plan for planning only, real for web-owned real navigation'),
      DeclareLaunchArgument('robot_frame',default_value='',
          description='Optional global costmap robot frame in plan mode'),
-     DeclareLaunchArgument('ground_z',default_value='0.0',description='real mode: map floor height from export metadata'),
+     DeclareLaunchArgument('ground_z',default_value='0.0',description='height of the floor in the map frame (floor_z in the map metadata)'),
      DeclareLaunchArgument('profile',default_value='',
          description='Name of a parameter profile in shared/nav laid over params.yaml, e.g. full'),
      DeclareLaunchArgument('corridor_width',default_value='',
