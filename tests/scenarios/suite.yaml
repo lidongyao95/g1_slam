@@ -1,0 +1,46 @@
+# The scenario tests: ./g1_slam test sim
+# Stages run in order; the cases inside a stage run side by side (see tests/batch.py).
+jobs: 10
+
+stages:
+  - name: maps
+    cases:
+      # Walk the room on the legs with scripted key presses, as a person would with the keyboard.
+      - name: map-room-walked
+        run: sim map room-walked --scene room
+        input: "w 10\nq 30\nw 10\nq 30\nw 6\n\n"
+      # Carry the robot through every passage on the gantry.
+      - {name: map-room, run: sim map --scene room --gantry}
+      - {name: map-maze-loop, run: sim map --scene maze-loop --gantry}
+      - {name: map-maze-complex, run: sim map --scene maze-complex --gantry}
+      - {name: map-office, run: sim map --scene office --gantry}
+
+  - name: checks
+    cases:
+      # Find the robot on the map with no starting guess, and refuse ambiguous or wrong scans.
+      - {name: relocalize, run: test relocalize room-walked}
+      # Localization error while walking at up to 1 m/s.
+      - {name: localization-at-speed, run: test localization room-walked}
+
+  - name: navigation
+    cases:
+      - {name: room-obstacle, run: sim nav room-walked --goal 3.0 0.0 --obstacle-after 2 --timeout 120}
+      - {name: room-cancel, run: sim nav room-walked --goal 3.0 0.0 --cancel-after 4, expect: canceled}
+      - {name: room-far, run: sim nav --scene room --goal far --timeout 120, repeat: 3}
+      - {name: maze-loop, run: sim nav --scene maze-loop --goal opposite --timeout 120, repeat: 3}
+      # A box blocks the short way round; the robot must turn back and take the long way.
+      - {name: maze-loop-blocked, run: sim nav --scene maze-loop --goal side --obstacle-after 0 --timeout 150, repeat: 3}
+      - {name: maze-complex, run: sim nav --scene maze-complex --goal opposite --timeout 120, repeat: 3}
+      # The planner is made to cut corners; the local controller must still keep 5 cm clear.
+      - name: maze-complex-bad-route
+        run: sim nav --scene maze-complex --goal opposite --timeout 120 --params tests/scenarios/bad_route.yaml
+        repeat: 3
+        min_clearance: 0.05
+      # People and boxes. These run in the lightweight simulator until the lidar can tell
+      # a person from a box; there the class comes from the simulator.
+      - {name: office-clear, run: sim nav --scene office --goal d --timeout 150 --lite}
+      - {name: office-person-leaves-door, run: sim nav --scene office --goal d --actors door --timeout 150 --lite, repeat: 2}
+      - {name: office-person-stays-in-door, run: sim nav --scene office --goal d --actors door-forever --timeout 150 --lite, expect: aborted}
+      - {name: office-box-in-door, run: sim nav --scene office --goal d --actors box-door --timeout 90 --lite, expect: aborted}
+      - {name: office-person-in-passage, run: sim nav --scene office --goal b --actors passage --timeout 150 --lite, repeat: 2}
+      - {name: office-person-walking, run: sim nav --scene office --goal corridor --actors corridor --timeout 150 --lite, repeat: 2}

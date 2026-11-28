@@ -98,6 +98,10 @@ def main():
     truth = node.latest.pose.position
     print('final ground truth', round(truth.x, 2), round(truth.y, 2), round(truth.z, 2))
     Path(args.output).write_text(json.dumps(report, indent=1))
+    worst = max((item['max_error'] or 0.) for item in report)
+    weakest = min((item['min_confidence'] or 1.) for item in report)
+    if worst > 0.10 or weakest < 0.6:
+        raise SystemExit(f'localization error up to {worst:.2f} m, confidence down to {weakest:.2f}')
     node.destroy_node()
     rclpy.try_shutdown()
 
