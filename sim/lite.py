@@ -29,6 +29,8 @@ from tf2_ros import TransformBroadcaster
 
 import scene_map
 import scenes
+from actors import Cast
+from visualization_msgs.msg import MarkerArray
 
 ROOT = Path(__file__).resolve().parents[1]
 STEP = 0.02                      # seconds of simulated time per tick
@@ -59,10 +61,13 @@ def ray_hits(origin, directions, rectangles):
 
 
 class LiteSim(Node):
-    def __init__(self, scene, map_dir, start, rate, noise):
+    def __init__(self, scene, map_dir, start, rate, noise, actors=None):
         super().__init__('g1_lite_sim')
         self.scene = scene
         self.origin = scene_map.read_origin(map_dir)
+        self.cast = Cast(scene.actors[actors], self.origin) if actors else None
+        self.objects_pub = self.create_publisher(MarkerArray, '/g1_sim/objects', 10)
+        self.create_service(Trigger, '/g1/actors_start', self.start_actors)
         self.rate = rate
         self.noise = noise
         self.random = np.random.default_rng(0)
@@ -98,6 +103,12 @@ class LiteSim(Node):
         self.create_service(Trigger, '/g1/release', self.accept)
         self.create_service(SetBool, '/g1/obstacle', self.set_obstacle)
 
+    def start_actors(self, request, response):
+        if self.cast:
+            self.cast.start(self.time)
+        response.success = True
+        return response
+
     def accept(self, request, response):
         response.success = True
         return response
@@ -114,9 +125,10 @@ class LiteSim(Node):
             self.command_time = self.time
 
     def obstacles(self):
-        if self.obstacle_active:
-            return np.vstack([self.rectangles, self.obstacle])
-        return self.rectangles
+        extra = [self.obstacle] if self.obstacle_active else []
+        if self.cast:
+            extra.extend(self.cast.rectangles(self.time))
+        return np.vstack([self.rectangles, *extra]) if extra else self.rectangles
 
     def gap(self, position, rectangles):
         """Distance from the body's edge to the nearest rectangle; negative when overlapping."""
@@ -201,6 +213,8 @@ class LiteSim(Node):
         pose.pose.position.x, pose.pose.position.y = float(self.obstacle[0]), float(self.obstacle[1])
         pose.pose.position.z = .75 if self.obstacle_active else -5.
         self.obstacle_pose_pub.publish(pose)
+        if self.cast:
+            self.objects_pub.publish(self.cast.markers(self.time, stamp))
         self.clearance_pub.publish(Float32MultiArray(
             data=[self.gap(self.pose[:2], self.obstacles()), float(self.contacts)]))
         tmp = self.status_path.with_name(self.status_path.name + f'.tmp-{os.getpid()}')
@@ -236,14 +250,17 @@ def main():
     parser.add_argument('--start-x', type=float)
     parser.add_argument('--start-y', type=float)
     parser.add_argument('--start-yaw', type=float)
+    parser.add_argument('--actors', help='Name of a cast of people and boxes defined by the scene')
     parser.add_argument('--rate', type=float, default=1., help='Simulated seconds per real second')
     parser.add_argument('--noise', type=float, default=.01, help='Standard deviation of the reported position (m)')
     args = parser.parse_args()
     scene = scenes.load(args.scene)
+    if args.actors and args.actors not in scene.actors:
+        parser.error(f'scene {args.scene} has casts: {", ".join(scene.actors) or "none"}')
     start = [value if value is not None else default
              for value, default in zip((args.start_x, args.start_y, args.start_yaw), scene.start)]
     rclpy.init(args=[])
-    node = LiteSim(scene, args.map_dir, start, args.rate, args.noise)
+    node = LiteSim(scene, args.map_dir, start, args.rate, args.noise, args.actors)
     try:
         node.run()
     except KeyboardInterrupt:

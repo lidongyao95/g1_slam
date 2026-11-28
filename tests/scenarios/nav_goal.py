@@ -34,6 +34,7 @@ class Probe(Node):
   self.action=ActionClient(self,NavigateToPose,'navigate_to_pose')
   self.release=self.create_client(Trigger,'/g1/release')
   self.obstacle=self.create_client(SetBool,'/g1/obstacle')
+  self.actors=self.create_client(Trigger,'/g1/actors_start')
   self.truth=None;self.odom=None;self.conf=0.;self.ready=False;self.commands=[];self.trace=[]
   self.obstacle_active=False;self.obstacle_xy=None;self.min_obstacle_distance=None
   self.plan_updates=0
@@ -146,6 +147,7 @@ def main():
   g.pose.pose.position.x=args.x;g.pose.pose.position.y=args.y
   g.pose.pose.orientation.z=math.sin(args.yaw/2);g.pose.pose.orientation.w=math.cos(args.yaw/2)
   n.start_clearance()
+  if n.actors.wait_for_service(timeout_sec=1.):n.actors.call_async(Trigger.Request())   # scripted people start now
   # The reply to a goal request is occasionally lost just after the servers come up; ask again.
   for attempt in range(3):
    sent=n.action.send_goal_async(g);started=len(n.trace);n.pace=[]

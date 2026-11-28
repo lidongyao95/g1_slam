@@ -20,7 +20,7 @@ OUT = ROOT / 'sim/generated'
 COLOURS = {'wall': '.78 .82 .88 1', 'panel': '.93 .72 .30 1', 'furniture': '.55 .62 .72 1'}
 
 
-def generate(scene, path, fixed_obstacles=(), moving=False):
+def generate(scene, path, fixed_obstacles=(), moving=False, movers=()):
     """Write the MuJoCo model for a scene: the robot, the scene's boxes and the test obstacles."""
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / 'logs').mkdir(exist_ok=True)
@@ -55,6 +55,20 @@ def generate(scene, path, fixed_obstacles=(), moving=False):
                              mocap='true', pos=f'{x} {y} -5')
         ET.SubElement(body, 'geom', name=f'fixed_obstacle_{index}_geom',
                       type='box', size='.30 .30 .75', rgba='.95 .22 .12 1', group='2')
+    for index, mover in enumerate(movers):
+        x, y = mover.stops[0][:2]
+        body = ET.SubElement(world, 'body', name=f'mover_{index}', mocap='true',
+                             pos=f'{x} {y} {mover.height / 2}')
+        if mover.kind == 'person':
+            ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='cylinder',
+                          size=f'{mover.half_size} {mover.height / 2 - .12}', pos='0 0 -.12',
+                          rgba='.2 .55 1 1', group='2')
+            ET.SubElement(body, 'geom', name=f'mover_{index}_head', type='sphere', size='.12',
+                          pos=f'0 0 {mover.height / 2 - .12}', rgba='.95 .8 .7 1', group='2')
+        else:
+            ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='box',
+                          size=f'{mover.half_size} {mover.half_size} {mover.height / 2}',
+                          rgba='.85 .45 .1 1', group='2')
     ET.SubElement(world, 'body', name='support', mocap='true', pos='0 0 .793')
     eq = ET.SubElement(root, 'equality')
     ET.SubElement(eq, 'weld', body1='support', body2='pelvis', solref='.004 1')

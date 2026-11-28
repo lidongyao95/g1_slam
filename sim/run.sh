@@ -7,7 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1
+goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors=
 
 usage() {
     cat <<EOF
@@ -28,6 +28,8 @@ nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目�
              --rate N 让简化仿真以 N 倍速运行。结果要回到完整仿真里确认。
 
 nav 的其他参数：
+  --actors 名称          场景里加入按脚本站立或走动的人和箱子（office 场景：door、door-forever、
+                         box-door、passage、corridor），发出目标时开始行动
   --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
@@ -53,6 +55,7 @@ parse_options() {
             --record) record=true; shift ;;
             --gantry) gantry=true; shift ;;
             --lite) lite=true; shift ;;
+            --actors) need_args 2 "$#" "$1"; actors=$2; shift 2 ;;
             --rate) need_args 2 "$#" "$1"; is_number "$2" || usage_error "--rate 需要数字"; rate=$2; shift 2 ;;
             --scene) need_args 2 "$#" "$1"; scene=$2; shift 2 ;;
             --start)
@@ -132,6 +135,7 @@ start_robot() {
     if "$headless"; then sim_args+=(--headless); fi
     if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames"); fi
     if [[ -n "$gantry" ]]; then sim_args+=(--gantry); fi
+    if [[ -n "$actors" ]]; then sim_args+=(--actors "$actors" --map-dir "$map_dir"); fi
     start_bg mujoco "$sim/start.sh" simulator "${sim_args[@]}"
     wait_ready clock --seconds 25
     [[ -z "$gantry" ]] || return 0      # the gantry carries the robot; no walking controller
@@ -223,7 +227,7 @@ run_navigation() {
     ros_packages nav2_map_server nav2_planner nav2_controller nav2_behaviors nav2_bt_navigator
     if [[ -n "$lite" ]]; then
         start_bg lite "$sim/start.sh" lite --scene "$scene" --map-dir "$map_dir" \
-            --start-x "$scene_x" --start-y "$scene_y" --start-yaw "$scene_yaw" --rate "$rate"
+            --start-x "$scene_x" --start-y "$scene_y" --start-yaw "$scene_yaw" --rate "$rate" ${actors:+--actors "$actors"}
         wait_ready clock --seconds 25
     else
         start_robot

@@ -16,6 +16,9 @@ from std_msgs.msg import Bool, Float32, Float32MultiArray
 from sensors import Sensors, generate, ROOT, OUT
 import scenes
 import gantry
+import scene_map
+from actors import Cast
+from visualization_msgs.msg import MarkerArray
 
 FIXED_OBSTACLE_PRESETS = ((3.6, -2.4), (-3.8, -2.6), (1.3, 2.1))
 MOVING_OBSTACLE_START = (2.2, -1.2)
@@ -26,9 +29,10 @@ class WalkingSim(Sensors):
     def __init__(self, domain, scene, scene_path, start_x=0., start_y=0., start_yaw=0.,
                  obstacle_x=2.2, obstacle_y=.4,
                  fixed_obstacles=(), moving_to=None, moving_speed=.2,
-                 show_moving=False, show_fixed=False, gantry_route=None):
+                 show_moving=False, show_fixed=False, gantry_route=None, cast=None):
         super().__init__(scene_path)
         self.scene=scene
+        self.cast=cast
         self.contacts=0
         # Mapping gantry: the support stays attached and carries the robot along the route.
         self.gantry=gantry_route
@@ -73,6 +77,9 @@ class WalkingSim(Sensors):
         self.obstacle_pose_pub=self.create_publisher(PoseStamped,'/g1/obstacle_pose',10)
         self.create_service(Trigger,'/g1/release',self.release)
         self.create_service(Trigger,'/g1/gantry_start',self.start_gantry)
+        self.create_service(Trigger,'/g1/actors_start',self.start_actors)
+        self.objects_pub=self.create_publisher(MarkerArray,'/g1_sim/objects',10)
+        self.mover_ids=[int(self.model.body(f'mover_{i}').mocapid[0]) for i in range(len(cast.movers))] if cast else []
         self.gantry_pub=self.create_publisher(Bool,'/g1/gantry_done',10)
         self.create_service(Trigger,'/g1/reset',self.reset)
         self.create_service(SetBool,'/g1/obstacle',self.obstacle)
@@ -113,6 +120,7 @@ class WalkingSim(Sensors):
         for mocap in self.fixed_ids:
             x,y,z=self.data.mocap_pos[mocap]
             if z>0:extra.append((x,y,.30,.30))
+        if self.cast:extra.extend(r[:4] for r in self.cast.rectangles(self.data.time))
         r=np.vstack([self.scene_rectangles,extra]) if extra else self.scene_rectangles
         gap=np.abs(points[:,None,:]-r[None,:,:2])-r[None,:,2:]
         outside=np.linalg.norm(np.maximum(gap,0.),axis=2)
@@ -134,6 +142,10 @@ class WalkingSim(Sensors):
         forward=forward/np.linalg.norm(forward)
         along=offset@forward;across=offset@np.array([-forward[1],forward[0]])
         return [float(along.min()),float(along.max()),float(across.min()),float(across.max())]
+    def start_actors(self,req,res):
+        if self.cast:self.cast.start(self.data.time)
+        res.success=True
+        return res
     def start_gantry(self,req,res):
         res.success=self.gantry is not None and self.gantry_started is None
         if res.success:self.gantry_started=self.data.time
@@ -148,6 +160,7 @@ class WalkingSim(Sensors):
         mujoco.mj_resetData(self.model,self.data);mujoco.mj_forward(self.model,self.data)
         self.reset_obstacles()
         self.contacts=0
+        if self.cast:self.cast.started=None
         self.epoch_ns=0;self.next_scan=0.;self.reset_wall=True
         res.success=True;res.message='Reset; restart localization after controller is ready'
         return res
@@ -186,6 +199,9 @@ class WalkingSim(Sensors):
         self.data.ctrl[:]=np.clip(-80*self.data.qpos[7:]-3*self.data.qvel[6:],
                                   self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
     def apply_control(self):
+        if self.cast and int(self.data.time*500)%5==0:
+            for mocap,(x,y) in zip(self.mover_ids,self.cast.positions(self.data.time)):
+                self.data.mocap_pos[mocap,:2]=(x,y)
         if self.gantry:
             self.carry()
             return
@@ -211,6 +227,9 @@ class WalkingSim(Sensors):
         if int(self.data.time*500)%25==0:
             released=Bool();released.data=not bool(self.data.eq_active[0]);self.released_pub.publish(released)
             self.gantry_pub.publish(Bool(data=self.gantry_done))
+            if self.cast:
+                self.objects_pub.publish(self.cast.markers(
+                    self.data.time,rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()))
             obstacle=Bool();obstacle.data=self.obstacle_active;self.obstacle_pub.publish(obstacle)
             pose=PoseStamped()
             pose.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
@@ -226,6 +245,8 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--headless',action='store_true');p.add_argument('--domain',type=int,default=72)
     p.add_argument('--scene',default='room',choices=list(scenes.SCENES))
     p.add_argument('--record',help='Directory for a video and stills of the run')
+    p.add_argument('--actors',help='Name of a cast of people and boxes defined by the scene')
+    p.add_argument('--map-dir',help='Map in use, so objects are reported in its frame')
     p.add_argument('--gantry',action='store_true',help='Carry the robot along the scene route for mapping instead of walking')
     p.add_argument('--start-x',type=float);p.add_argument('--start-y',type=float)
     p.add_argument('--start-yaw',type=float)
@@ -264,14 +285,19 @@ def main():
         p.error('obstacle coordinates must be finite')
     if not math.isfinite(args.moving_speed) or args.moving_speed <= 0:
         p.error('--moving-speed must be positive and finite')
+    cast=None
+    if args.actors:
+        if args.actors not in scene.actors:p.error(f'scene {args.scene} has casts: {", ".join(scene.actors) or "none"}')
+        origin=scene_map.read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.}
+        cast=Cast(scene.actors[args.actors],origin)
     scene_path=OUT/f'scene-{args.domain}.xml'
-    generate(scene,scene_path,args.fixed_obstacle,args.moving_to is not None)
+    generate(scene,scene_path,args.fixed_obstacle,args.moving_to is not None,cast.movers if cast else ())
     rclpy.init(args=[])
     node=WalkingSim(args.domain,scene,scene_path,args.start_x,args.start_y,args.start_yaw,
                     args.obstacle_x,args.obstacle_y,
                     args.fixed_obstacle,args.moving_to,args.moving_speed,
                     show_moving=args.moving_obstacle, show_fixed=args.fixed_obstacles is not None,
-                    gantry_route=gantry.Route(scene.route) if args.gantry else None)
+                    gantry_route=gantry.Route(scene.route) if args.gantry else None,cast=cast)
     recorder=None
     if args.record:
         from recorder import Recorder

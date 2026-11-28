@@ -6,6 +6,8 @@ turns the same geometry into a point cloud so a map can be made without walking 
 import random
 from dataclasses import dataclass, field
 
+from movers import Mover
+
 WALL_HEIGHT = 3.0
 PANEL_HEIGHT = 0.8        # maze panels are low enough for the lidar to see over
 PANEL_THICKNESS = 0.04
@@ -32,6 +34,7 @@ class Scene:
     obstacle: tuple = (2.2, 0.4)      # where the test obstacle appears when it is switched on
     route: list = field(default_factory=list)   # corners the mapping gantry visits, starting at `start`
     corridor: float = 0.0             # width of the narrowest corridor in metres; 0 for open scenes
+    actors: dict = field(default_factory=dict)  # named casts of people and boxes, chosen with --actors
 
 
 def room():
@@ -42,6 +45,48 @@ def room():
              Box(-3, 2, .8, .4, 1.2, 'furniture')]
     route = [(0, 0), (5, 0), (5, -3.2), (-5, -3.2), (-5, 0), (-5, 3.2), (5, 3.2), (5, 0), (0, 0)]
     return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)}, route=route)
+
+
+def wall(axis, at, start, end, gaps=(), height=WALL_HEIGHT, half_thickness=0.05):
+    """A straight wall along `axis` ('x' or 'y') at coordinate `at`, with door gaps (from, to)."""
+    pieces, cursor = [], start
+    for gap_from, gap_to in sorted(gaps) + [(end, end)]:
+        if gap_from > cursor:
+            middle, half = (cursor + gap_from) / 2, (gap_from - cursor) / 2
+            pieces.append(Box(middle, at, half, half_thickness, height) if axis == 'x'
+                          else Box(at, middle, half_thickness, half, height))
+        cursor = gap_to
+    return pieces
+
+
+def office():
+    """Four rooms off a corridor. Room B has two ways in (its door and a passage from room A);
+    rooms C and D have one door each, so anything standing in that door blocks the only way."""
+    boxes = (wall('x', 0, 0, 14) + wall('x', 9, 0, 14) + wall('y', 0, 0, 9) + wall('y', 14, 0, 9)
+             + wall('x', 3.5, 0, 14, gaps=[(2.5, 3.5), (10.5, 11.5)])      # rooms A, B | corridor
+             + wall('x', 5.5, 0, 14, gaps=[(2.5, 3.5), (10.5, 11.5)])      # corridor | rooms C, D
+             + wall('y', 7, 0, 3.5, gaps=[(1.2, 2.2)])                     # A | B, with a passage
+             + wall('y', 7, 5.5, 9)                                        # C | D
+             + [Box(5, 2.7, .6, .35, .75, 'furniture'), Box(9.2, .6, .6, .35, .75, 'furniture'),
+                Box(5.5, 8.3, .6, .35, .75, 'furniture'), Box(13.2, 8.2, .35, .6, .75, 'furniture')])
+    route = [(1.5, 1.5), (3, 1.5), (3, 4.5), (.8, 4.5), (13.2, 4.5), (11, 4.5), (11, 1.7), (12.5, 1.7),
+             (3, 1.7), (3, 4.5), (3, 7.5), (1.5, 7.5), (5.5, 7.5), (3, 7.5), (3, 4.5), (11, 4.5),
+             (11, 7.5), (12.5, 7.5), (8.5, 7.5), (11, 7.5), (11, 4.5), (3, 4.5), (3, 1.5), (1.5, 1.5)]
+    actors = {
+        # Someone stands in the only door to room D for a while, then walks into the room.
+        'door': [Mover('person', [(11, 5.5, 25), (8.5, 7.8, 0)], name='visitor')],
+        # Someone stays in that door for good.
+        'door-forever': [Mover('person', [(11, 5.5, 0)], name='visitor')],
+        # A box is left in that door.
+        'box-door': [Mover('box', [(11, 5.5, 0)], name='parcel')],
+        # Someone stands in the passage between rooms A and B; the corridor is another way round.
+        'passage': [Mover('person', [(7, 1.7, 0)], name='colleague')],
+        # Someone paces up and down the corridor.
+        'corridor': [Mover('person', [(4, 4.5, 2), (10, 4.5, 2)], speed=.6, loop=True, name='walker')],
+    }
+    return Scene('office', boxes, (0, 14, 0, 9), start=(1.5, 1.5, 0.),
+                 goals={'b': (12, 1.5), 'c': (1.5, 7.5), 'd': (12, 7.5), 'corridor': (13, 4.5)},
+                 obstacle=(7, 4.5), route=route, corridor=1.0, actors=actors)
 
 
 def hall(width, depth, margin=1.5):
@@ -180,6 +225,7 @@ def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
 
 SCENES = {
     'room': room,
+    'office': office,
     'maze-loop': maze_loop,
     'maze-loop-80': lambda: maze_loop(corridor=0.8),
     'maze-complex': maze_complex,
