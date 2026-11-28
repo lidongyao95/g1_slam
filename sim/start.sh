@@ -41,7 +41,7 @@ case "$component" in
         "$G1_REPO/.deps/controller-build/g1_ctrl" "$G1_REPO/.deps/g1-controller/config.yaml" "$ROS_DOMAIN_ID" "$command_file" ;;
     mapping)
         hold lio
-        require sim controller
+        require sim
         exec ros2 launch "$G1_REPO/sim/mapping.launch.py" "repo:=$G1_REPO" "$@" ;;
     localization)
         hold lio

@@ -30,6 +30,7 @@ class Scene:
     start: tuple = (0.0, 0.0, 0.0)    # x, y, yaw
     goals: dict = field(default_factory=dict)
     obstacle: tuple = (2.2, 0.4)      # where the test obstacle appears when it is switched on
+    route: list = field(default_factory=list)   # corners the mapping gantry visits, starting at `start`
 
 
 def room():
@@ -38,7 +39,8 @@ def room():
              Box(-6, 0, .1, 4, WALL_HEIGHT), Box(6, 0, .1, 4, WALL_HEIGHT),
              Box(3, 1.5, .5, .6, 1.6, 'furniture'), Box(-2, -2, .4, .7, 2.0, 'furniture'),
              Box(-3, 2, .8, .4, 1.2, 'furniture')]
-    return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)})
+    route = [(0, 0), (5, 0), (5, -3.2), (-5, -3.2), (-5, 0), (-5, 3.2), (5, 3.2), (5, 0), (0, 0)]
+    return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)}, route=route)
 
 
 def hall(width, depth, margin=1.5):
@@ -83,6 +85,40 @@ def cell_center(i, j, pitch):
     return ((i + .5) * pitch, (j + .5) * pitch)
 
 
+def traverse(columns, rows, walls, pitch, start=(0, 0)):
+    """Cell centres visited when walking every passage of a maze and returning to the start.
+
+    A passage joins two neighbouring cells with no panel between them. Every passage is
+    walked in both directions, so every wall is seen from each side it faces.
+    """
+    def open_between(a, b):
+        (ai, aj), (bi, bj) = a, b
+        if ai != bi:
+            x = max(ai, bi)
+            return edge((x, aj), (x, aj + 1)) not in walls
+        y = max(aj, bj)
+        return edge((ai, y), (ai + 1, y)) not in walls
+
+    visited, walked, route = {start}, set(), [cell_center(*start, pitch)]
+
+    def walk(cell):
+        i, j = cell
+        for neighbour in ((i + 1, j), (i, j + 1), (i - 1, j), (i, j - 1)):
+            ni, nj = neighbour
+            passage = frozenset((cell, neighbour))
+            if not (0 <= ni < columns and 0 <= nj < rows) or passage in walked or not open_between(cell, neighbour):
+                continue
+            walked.add(passage)
+            route.append(cell_center(ni, nj, pitch))
+            if neighbour not in visited:
+                visited.add(neighbour)
+                walk(neighbour)
+            route.append(cell_center(i, j, pitch))
+
+    walk(start)
+    return route
+
+
 def maze_loop(corridor=1.0, size=5):
     """A ring corridor around a closed block, like the character 回. Two routes join any two cells."""
     pitch = corridor + PANEL_THICKNESS
@@ -93,7 +129,8 @@ def maze_loop(corridor=1.0, size=5):
                  start=(*start, 0.0),
                  goals={'opposite': cell_center(size - 1, size - 1, pitch),
                         'side': cell_center(size - 1, 0, pitch)},
-                 obstacle=cell_center(size // 2, 0, pitch))
+                 obstacle=cell_center(size // 2, 0, pitch),
+                 route=traverse(size, size, edges, pitch))
 
 
 def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
@@ -131,11 +168,13 @@ def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
     for opening in rng.sample(sorted(inner), min(extra_openings, len(inner))):
         inner.discard(opening)
     walls, floor = hall(columns * pitch, rows * pitch)
-    return Scene('maze-complex', walls + panels(border(columns, rows) | inner, pitch), floor,
+    edges = border(columns, rows) | inner
+    return Scene('maze-complex', walls + panels(edges, pitch), floor,
                  start=(*cell_center(0, 0, pitch), 0.0),
                  goals={'opposite': cell_center(columns - 1, rows - 1, pitch),
                         'side': cell_center(columns - 1, 0, pitch)},
-                 obstacle=cell_center(columns // 2, rows // 2, pitch))
+                 obstacle=cell_center(columns // 2, rows // 2, pitch),
+                 route=traverse(columns, rows, edges, pitch))
 
 
 SCENES = {
@@ -144,6 +183,8 @@ SCENES = {
     'maze-loop-80': lambda: maze_loop(corridor=0.8),
     'maze-complex': maze_complex,
     'maze-complex-80': lambda: maze_complex(corridor=0.8),
+    'maze-huge': lambda: maze_complex(columns=15, rows=12, extra_openings=14, seed=11),
+    'maze-huge-80': lambda: maze_complex(corridor=0.8, columns=15, rows=12, extra_openings=14, seed=11),
 }
 
 

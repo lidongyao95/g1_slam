@@ -103,6 +103,18 @@ class Operator(Node):
                     time.monotonic()-self.odom_time<.4,5), \
          'controller, release, odometry or localization not ready'
   assert self.publish_enable_until(True,lambda:self.nav_ready,3),'navigation gate refused enable'
+ def run_gantry(self):
+  """Start the mapping gantry and wait until it has carried the robot along the whole route."""
+  start=self.create_client(Trigger,'/g1/gantry_start')
+  assert start.wait_for_service(timeout_sec=5),'simulator is not running'
+  f=start.call_async(Trigger.Request())
+  assert self.until(lambda:f.done(),5) and f.result().success,'gantry did not start'
+  seconds=float(f.result().message.split()[-2])
+  print(f.result().message,flush=True)
+  done=[]
+  self.create_subscription(Bool,'/g1/gantry_done',lambda m:done.append(m.data),10)
+  # The simulator may run slower than real time, so allow twice the route time.
+  assert self.until(lambda:bool(done) and done[-1],2*seconds+30),'gantry did not finish its route'
  def drive(self, direction, seconds):
   def ready():
    return (self.pose is not None and self.released and
@@ -177,7 +189,7 @@ class Operator(Node):
 
 def main():
  p=argparse.ArgumentParser()
- p.add_argument('action',choices=['prepare','enable-nav','stop','status','drive','teleop'])
+ p.add_argument('action',choices=['prepare','enable-nav','stop','status','drive','teleop','gantry'])
  p.add_argument('direction',nargs='?',choices=MANUAL_COMMANDS)
  p.add_argument('--seconds',type=float)
  args=p.parse_args()
@@ -192,6 +204,7 @@ def main():
   elif args.action=='enable-nav':node.enable_nav()
   elif args.action=='drive':node.drive(args.direction,args.seconds)
   elif args.action=='teleop':node.teleop()
+  elif args.action=='gantry':node.run_gantry();return
   elif args.action=='stop':node.stop()
   else:
    node.until(lambda:node.pose is not None and node.joints is not None and

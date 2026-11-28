@@ -7,12 +7,12 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record=
+goal=() goal_name= obstacle=() test_options=() record= gantry=
 
 usage() {
     cat <<EOF
 用法：
-  ./g1_slam sim map [地图名] [--scene 场景]
+  ./g1_slam sim map [地图名] [--scene 场景] [--gantry]
   ./g1_slam sim nav [地图名] [--scene 场景] [--goal X Y | --goal 目标名]
 
 场景：$(scene_tool list)
@@ -20,8 +20,8 @@ usage() {
 没有图形界面时自动以无窗口方式运行，也可以加 --headless 强制无窗口。
 
 map：按住 w/a/s/d 前后左右移动，q/e 转向，松手即停，回车保存。
+     --gantry：不用键盘，由吊架吊着机器人沿场景里的每一条通道走一遍，自动保存。
 nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目标并等待结果。
-     地图不存在时，按场景的几何形状直接生成一张。
 
 nav 的其他参数：
   --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
@@ -45,6 +45,7 @@ parse_options() {
             -h|--help) usage; exit 0 ;;
             --headless) headless=true; shift ;;
             --record) record=true; shift ;;
+            --gantry) gantry=true; shift ;;
             --scene) need_args 2 "$#" "$1"; scene=$2; shift 2 ;;
             --start)
                 need_args 3 "$#" "$1"
@@ -72,8 +73,9 @@ parse_options() {
         esac
     done
     if [[ "$stage" == map ]] && { ((${#goal[@]} + ${#obstacle[@]} + ${#test_options[@]})) || [[ -n "$goal_name$record" ]]; }; then
-        usage_error "map 只接受 --scene 和 --headless"
+        usage_error "map 只接受 --scene、--gantry 和 --headless"
     fi
+    [[ -z "$gantry" || "$stage" == map ]] || usage_error "--gantry 只用于 map"
     ((${#test_options[@]} == 0)) || [[ ${#goal[@]} -ne 0 || -n "$goal_name" ]] || usage_error "障碍和取消参数需要同时给 --goal"
     if "$clearing" && ! "$injected"; then usage_error "--obstacle-clear-after 需要 --obstacle-after"; fi
     [[ -n "${DISPLAY:-}" ]] || headless=true
@@ -118,8 +120,10 @@ start_robot() {
     local -a sim_args=(--scene "$scene" --start-x "$scene_x" --start-y "$scene_y" --start-yaw "$scene_yaw" "${obstacle[@]}")
     if "$headless"; then sim_args+=(--headless); fi
     if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames"); fi
+    if [[ -n "$gantry" ]]; then sim_args+=(--gantry); fi
     start_bg mujoco "$sim/start.sh" simulator "${sim_args[@]}"
     wait_ready clock --seconds 25
+    [[ -z "$gantry" ]] || return 0      # the gantry carries the robot; no walking controller
     start_bg controller "$sim/start.sh" controller
     # Later stages check this lock to know the controller is alive.
     local attempt
@@ -149,10 +153,14 @@ run_mapping() {
     rm -rf -- "$map_dir"
     mkdir -p -- "$map_dir"
     start_robot
-    stand_up
+    [[ -n "$gantry" ]] || stand_up
     start_bg mapping "$sim/start.sh" mapping "rviz:=$rviz" "map_file:=$map_dir/map.pcd" "debug_dir:=$run_dir"
     wait_ready lio --seconds 45
-    if [[ -t 0 ]]; then
+    if [[ -n "$gantry" ]]; then
+        say "吊架开始沿场景的每一条通道移动。"
+        operator gantry 2>&1 | tee "$run_dir/gantry.log" || fail "吊架没有走完路线，查看 gantry.log 和 mujoco.log"
+        assert_running
+    elif [[ -t 0 ]]; then
         say "走遍要导航的区域：按住 w/a/s/d 移动，q/e 转向，松手即停，回车保存。"
         operator teleop || fail "键盘控制中断，查看 controller.log"
         assert_running
@@ -180,8 +188,8 @@ run_mapping() {
     check_file "$map_dir/map.pcd"
     stop_owned
     pids=()
-    export_map
-    scene_tool origin "$scene" "$map_dir" "$scene_x" "$scene_y" "$scene_yaw"
+    export_map --resolution 0.05
+    scene_tool origin "$scene" "$map_dir" "$scene_x" "$scene_y" "$scene_yaw" ${gantry:+--gantry}
     say "建图完成：$map_dir"
     say "下一步：./g1_slam sim nav $map_name"
 }
@@ -189,13 +197,8 @@ run_mapping() {
 run_navigation() {
     local initial initial_x initial_y initial_z initial_yaw
     preflight
-    if [[ ! -s "$map_dir/map.yaml" ]]; then
-        say "没有地图 $map_name，按场景 $scene 的几何形状生成一张。"
-        scene_tool cloud "$scene" "$map_dir"
-        # Geometry is sampled densely, so walls need no thickening.
-        export_map --resolution 0.05 --known-free-radius 0 --dilate 0
-    fi
-    check_file "$map_dir/map.ply"
+    [[ -s "$map_dir/map.yaml" && -s "$map_dir/map.ply" ]] ||
+        fail "没有地图 ${map_name}；先建图：./g1_slam sim map --scene $scene --gantry"
     if [[ -n "$goal_name" ]]; then
         local xy
         xy=$(scene_tool goal "$scene" "$map_dir" "$goal_name") || fail "场景 $scene 没有目标 $goal_name"

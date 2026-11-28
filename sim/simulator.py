@@ -15,6 +15,7 @@ from nav_msgs.msg import Path as PlanMsg
 from std_msgs.msg import Bool, Float32MultiArray
 from sensors import Sensors, generate, ROOT, OUT
 import scenes
+import gantry
 
 FIXED_OBSTACLE_PRESETS = ((3.6, -2.4), (-3.8, -2.6), (1.3, 2.1))
 MOVING_OBSTACLE_START = (2.2, -1.2)
@@ -25,16 +26,24 @@ class WalkingSim(Sensors):
     def __init__(self, domain, scene, scene_path, start_x=0., start_y=0., start_yaw=0.,
                  obstacle_x=2.2, obstacle_y=.4,
                  fixed_obstacles=(), moving_to=None, moving_speed=.2,
-                 show_moving=False, show_fixed=False):
+                 show_moving=False, show_fixed=False, gantry_route=None):
         super().__init__(scene_path)
         self.scene=scene
         self.contacts=0
+        # Mapping gantry: the support stays attached and carries the robot along the route.
+        self.gantry=gantry_route
+        self.gantry_started=None
+        self.gantry_done=False
         self.model.qpos0[0:2]=[start_x,start_y]
         self.model.qpos0[3:7]=[math.cos(start_yaw/2),0.,0.,math.sin(start_yaw/2)]
         support=self.model.body('support')
         support.pos[0:2]=[start_x,start_y]
+        if self.gantry:
+            support.pos[2]+=gantry.LIFT
+            self.model.qpos0[2]+=gantry.LIFT
         support.quat[:]=self.model.qpos0[3:7]
         mujoco.mj_resetData(self.model,self.data);mujoco.mj_forward(self.model,self.data)
+        self.support_mocap=int(self.model.body_mocapid[support.id])
         self.epoch_ns=0
         self.dds=ctypes.CDLL(str(ROOT/'.deps/controller-build/libg1_dds_bridge.so'))
         ptr=ctypes.POINTER(ctypes.c_double)
@@ -63,6 +72,8 @@ class WalkingSim(Sensors):
         self.obstacle_pub=self.create_publisher(Bool,'/g1/obstacle_active',10)
         self.obstacle_pose_pub=self.create_publisher(PoseStamped,'/g1/obstacle_pose',10)
         self.create_service(Trigger,'/g1/release',self.release)
+        self.create_service(Trigger,'/g1/gantry_start',self.start_gantry)
+        self.gantry_pub=self.create_publisher(Bool,'/g1/gantry_done',10)
         self.create_service(Trigger,'/g1/reset',self.reset)
         self.create_service(SetBool,'/g1/obstacle',self.obstacle)
         for index in range(len(self.fixed_ids)):
@@ -115,6 +126,11 @@ class WalkingSim(Sensors):
         forward=forward/np.linalg.norm(forward)
         along=offset@forward;across=offset@np.array([-forward[1],forward[0]])
         return [float(along.min()),float(along.max()),float(across.min()),float(across.max())]
+    def start_gantry(self,req,res):
+        res.success=self.gantry is not None and self.gantry_started is None
+        if res.success:self.gantry_started=self.data.time
+        res.message=f'Gantry route takes {self.gantry.duration:.0f} s' if res.success else 'No gantry route to start'
+        return res
     def release(self,req,res):
         res.success=self.fresh
         if self.fresh:self.data.eq_active[0]=False
@@ -153,7 +169,18 @@ class WalkingSim(Sensors):
         res.message = f'Fixed obstacle {index + 1}: {"placed" if req.data else "removed"}'
         return res
 
+    def carry(self):
+        """Move the support along the route and hold the joints at their zero pose."""
+        if self.gantry_started is not None:
+            elapsed=self.data.time-self.gantry_started
+            self.data.mocap_pos[self.support_mocap,:2]=self.gantry.position(elapsed)
+            self.gantry_done=elapsed>=self.gantry.duration+1.
+        self.data.ctrl[:]=np.clip(-80*self.data.qpos[7:]-3*self.data.qvel[6:],
+                                  self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
     def apply_control(self):
+        if self.gantry:
+            self.carry()
+            return
         if self.obstacle_active and self.moving_to is not None:
             start = np.asarray(self.obstacle_xy)
             offset = np.asarray(self.moving_to) - start
@@ -175,6 +202,7 @@ class WalkingSim(Sensors):
             msg.position=self.data.qpos[7:].tolist();msg.velocity=self.data.qvel[6:].tolist();self.joint_pub.publish(msg)
         if int(self.data.time*500)%25==0:
             released=Bool();released.data=not bool(self.data.eq_active[0]);self.released_pub.publish(released)
+            self.gantry_pub.publish(Bool(data=self.gantry_done))
             obstacle=Bool();obstacle.data=self.obstacle_active;self.obstacle_pub.publish(obstacle)
             pose=PoseStamped()
             pose.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
@@ -190,6 +218,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--headless',action='store_true');p.add_argument('--domain',type=int,default=72)
     p.add_argument('--scene',default='room',choices=list(scenes.SCENES))
     p.add_argument('--record',help='Directory for a video and stills of the run')
+    p.add_argument('--gantry',action='store_true',help='Carry the robot along the scene route for mapping instead of walking')
     p.add_argument('--start-x',type=float);p.add_argument('--start-y',type=float)
     p.add_argument('--start-yaw',type=float)
     p.add_argument('--obstacle-x',type=float)
@@ -233,7 +262,8 @@ def main():
     node=WalkingSim(args.domain,scene,scene_path,args.start_x,args.start_y,args.start_yaw,
                     args.obstacle_x,args.obstacle_y,
                     args.fixed_obstacle,args.moving_to,args.moving_speed,
-                    show_moving=args.moving_obstacle, show_fixed=args.fixed_obstacles is not None)
+                    show_moving=args.moving_obstacle, show_fixed=args.fixed_obstacles is not None,
+                    gantry_route=gantry.Route(scene.route) if args.gantry else None)
     recorder=None
     if args.record:
         from recorder import Recorder
