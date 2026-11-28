@@ -30,7 +30,7 @@ nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目�
 nav 的其他参数：
   --actors 名称          场景里加入按脚本站立或走动的人和箱子（office 场景：door、door-forever、
                          box-door、passage、corridor），发出目标时开始行动
-  --detector             （试验性）启动雷达物体识别，行为树据此区分人和其他物体；识别率还不高
+  --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
   --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
@@ -237,7 +237,7 @@ run_navigation() {
             "initial_x:=$initial_x" "initial_y:=$initial_y" "initial_z:=$initial_z" "initial_yaw:=$initial_yaw"
         wait_ready localized --frame base_footprint --seconds 75
         stand_up
-        # Experimental: names what the lidar sees that is not on the map (person, panel, table, box).
+        # Names what the lidar sees that is not on the map (person, panel, table, box).
         [[ -z "$detector" ]] || start_bg detector "$sim/start.sh" detector --map-dir "$map_dir"
     fi
     local profile_arg=()

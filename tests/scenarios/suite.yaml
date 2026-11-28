@@ -36,8 +36,8 @@ stages:
         run: sim nav --scene maze-complex --goal opposite --timeout 120 --params tests/scenarios/bad_route.yaml
         repeat: 3
         min_clearance: 0.05
-      # People and boxes. These run in the lightweight simulator until the lidar can tell
-      # a person from a box; there the class comes from the simulator.
+      # People and boxes in the lightweight simulator, where the class of each object comes
+      # from the simulator. This tests the behavior tree on its own.
       - {name: office-clear, run: sim nav --scene office --goal d --timeout 150 --lite}
       - {name: office-person-leaves-door, run: sim nav --scene office --goal d --actors door --timeout 150 --lite, repeat: 2}
       - {name: office-person-stays-in-door, run: sim nav --scene office --goal d --actors door-forever --timeout 150 --lite, expect: aborted}

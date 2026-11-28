@@ -68,6 +68,17 @@
 ./g1_slam sim nav --moving-obstacle
 ```
 
+**办公室里有人或东西堵着门：**
+
+```bash
+./g1_slam sim map --scene office --gantry
+./g1_slam sim nav --scene office --goal d --actors door --detector
+```
+
+`--actors` 选一组安排好的人和物体：`door`（有人在门口站一会儿再走开）、`door-forever`（一直站着）、`box-door`、`table-door`、`panel-door`（门口放箱子、圆桌、挡板）、`corridor`（有人在走廊里来回走）、`gallery`（走廊里人、箱子、圆桌、挡板各一个）。
+
+`--detector` 让机器人用雷达分辨挡路的是什么。是人就原地等，最多等一分钟；是箱子、圆桌或挡板就观察几秒后放弃，并说明原因。真机上不做这种识别；如果要做，可以用 G1 的相机配合 YOLO。
+
 **保存多张地图**，给地图起名字：
 
 ```bash
