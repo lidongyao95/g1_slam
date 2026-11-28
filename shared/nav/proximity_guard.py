@@ -35,7 +35,7 @@ class ProximityGuard(Node):
     def __init__(self):
         super().__init__('proximity_guard')
         declare = lambda name, value: self.declare_parameter(name, value).value
-        self.half_width = declare('body_half_width', 0.29)   # half the width the walking robot covers (m)
+        self.half_width = declare('body_half_width', 0.32)   # half the width the walking robot covers (m)
         self.safe_gap = declare('safe_gap', 0.15)            # start reacting below this gap (m)
         self.stop_gap = declare('stop_gap', 0.05)            # no approach at all below this gap (m)
         self.push_speed = declare('push_speed', 0.2)         # largest speed added to step away (m/s)

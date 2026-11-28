@@ -34,7 +34,7 @@ from visualization_msgs.msg import MarkerArray
 
 ROOT = Path(__file__).resolve().parents[1]
 STEP = 0.02                      # seconds of simulated time per tick
-BODY_RADIUS = 0.29               # half the width the walking robot covers
+BODY_RADIUS = 0.32               # how far the walking body reaches from its centre
 # How the walking robot answers commands, from tests/scenarios/walking_sweep.py:
 # it reaches a commanded 0.8 m/s in about a second, walks sideways at 0.78 of the
 # command and turns at 0.95 of it, and stands still below a command of 0.02.

@@ -135,7 +135,7 @@ class ArchitectureTests(unittest.TestCase):
         for name in ('local_costmap', 'global_costmap'):
             costmap = rewritten[name][name]['ros__parameters']
             self.assertNotIn('footprint', costmap)
-            self.assertEqual(costmap['robot_radius'], 0.30)
+            self.assertEqual(costmap['robot_radius'], 0.32)
             self.assertIn('obstacle_layer', costmap)
         self.assertEqual(source.read_bytes(), before)
 

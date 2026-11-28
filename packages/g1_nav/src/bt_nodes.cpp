@@ -274,7 +274,7 @@ public:
       BT::InputPort<double>("trigger", 0.10, "Step away when the gap to the body is below this (m)"),
       BT::InputPort<double>("clear", 0.20, "Stop once the gap has grown to this (m)"),
       BT::InputPort<double>("speed", 0.2, "Walking speed while stepping away (m/s)"),
-      BT::InputPort<double>("body_half_width", 0.29, "Half the width the walking robot covers (m)"),
+      BT::InputPort<double>("body_half_width", 0.32, "Half the width the walking robot covers (m)"),
       BT::InputPort<double>("timeout", 4.0, "Give up after this long (s)"),
     };
   }
@@ -352,7 +352,7 @@ private:
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr publisher_;
   nav_msgs::msg::OccupancyGrid::SharedPtr grid_;
   rclcpp::Time started_;
-  double trigger_ = 0.10, clear_ = 0.20, speed_ = 0.2, half_width_ = 0.29, timeout_ = 4.0;
+  double trigger_ = 0.10, clear_ = 0.20, speed_ = 0.2, half_width_ = 0.32, timeout_ = 4.0;
 };
 
 }  // namespace g1_nav

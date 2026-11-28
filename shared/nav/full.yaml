@@ -4,7 +4,8 @@
 #
 # Speeds come from tests/scenarios/walking_sweep.py: the walking policy tracks
 # 1.0 m/s forward, 0.4 m/s sideways and 1.0 rad/s; the limits below leave margin.
-# While walking the body covers about 0.57 m x 0.58 m of floor, hence the 0.30 m radius.
+# Measured over all walking commands, the body reaches 0.28 to 0.32 m from its centre in
+# every direction, so it is modelled as a disc of radius 0.32 m.
 
 controller_server:
   ros__parameters:
@@ -119,7 +120,7 @@ local_costmap:
       width: 6
       height: 6
       footprint: null
-      robot_radius: 0.30
+      robot_radius: 0.32
       # inflation_radius is half the width of the narrowest corridor (0.5 m for 100 cm). Then
       # the cost falls to zero exactly on the corridor's centre line and the planner follows
       # it. With a larger radius the costs from both walls overlap, the centre is no longer
@@ -137,7 +138,7 @@ global_costmap:
   global_costmap:
     ros__parameters:
       footprint: null
-      robot_radius: 0.30
+      robot_radius: 0.32
       inflation_layer:      # same reasoning as the local costmap above
         plugin: nav2_costmap_2d::InflationLayer
         inflation_radius: 0.5
@@ -161,7 +162,7 @@ bt_navigator:
 # from the edge of the body. Remove this section to send commands straight to the robot.
 proximity_guard:
   ros__parameters:
-    body_half_width: 0.29
+    body_half_width: 0.32
     safe_gap: 0.15        # start reacting
     stop_gap: 0.05        # no motion towards the obstacle at all
     push_speed: 0.2       # largest speed added to step away
