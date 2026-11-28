@@ -31,7 +31,7 @@ nav 的其他参数：
   --actors 名称          场景里加入按脚本站立或走动的人和箱子（office 场景：door、door-forever、
                          box-door、passage、corridor），发出目标时开始行动
   --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
-  --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
+  --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
   --start X Y            机器人起点（默认用场景的起点）
