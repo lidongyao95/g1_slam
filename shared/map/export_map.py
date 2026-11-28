@@ -47,7 +47,7 @@ def fit_floor_plane(xyz):
 
 def export(source, out, resolution, known_free_radius, *, floor_band=.15,
            obstacle_min=.2, obstacle_max=1.8, max_range=None, floor_model='percentile',
-           voxel_size=0.0):
+           voxel_size=0.0, dilate=1):
     if floor_model not in ('percentile', 'plane'):
         raise ValueError('Floor model must be percentile or plane')
     values = (resolution, known_free_radius, floor_band, obstacle_min, obstacle_max, voxel_size)
@@ -96,7 +96,8 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
     if known_free_radius>0:
         cx=int((0.-ox)/resolution);cy=int((0.-oy)/resolution)
         cv2.circle(cover,(cx,cy),round(known_free_radius/resolution),1,-1)
-    occupied=cv2.dilate(obstacle,np.ones((3,3),np.uint8))
+    # Scans leave gaps in thin walls; growing obstacles by one cell closes them.
+    occupied=cv2.dilate(obstacle,np.ones((2*dilate+1,)*2,np.uint8)) if dilate else obstacle
     image=np.full((height,width),205,np.uint8)
     image[cover>0]=254
     image[occupied>0]=0
@@ -147,12 +148,14 @@ def main():
     p.add_argument('--max-range', type=float, help='Limit 2D projection to this radius in metres around the mapping start')
     p.add_argument('--floor-model', choices=('percentile', 'plane'), default='percentile',
                    help='Use plane for a tilted, predominantly planar indoor floor')
+    p.add_argument('--dilate', type=int, default=1,
+                   help='Cells to grow obstacles by; 0 keeps walls at their measured thickness')
     args=p.parse_args()
     try:
         export(args.pcd, args.out, args.resolution, args.known_free_radius,
                floor_band=args.floor_band, obstacle_min=args.obstacle_min,
                obstacle_max=args.obstacle_max, max_range=args.max_range,
-               floor_model=args.floor_model, voxel_size=args.voxel)
+               floor_model=args.floor_model, voxel_size=args.voxel, dilate=args.dilate)
     except (ValueError, OSError, KeyError) as error:
         p.error(str(error))
 if __name__=='__main__':main()

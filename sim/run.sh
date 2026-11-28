@@ -192,7 +192,8 @@ run_navigation() {
     if [[ ! -s "$map_dir/map.yaml" ]]; then
         say "没有地图 $map_name，按场景 $scene 的几何形状生成一张。"
         scene_tool cloud "$scene" "$map_dir"
-        export_map --resolution 0.05 --known-free-radius 0
+        # Geometry is sampled densely, so walls need no thickening.
+        export_map --resolution 0.05 --known-free-radius 0 --dilate 0
     fi
     check_file "$map_dir/map.ply"
     if [[ -n "$goal_name" ]]; then
