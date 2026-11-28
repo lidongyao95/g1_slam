@@ -6,8 +6,7 @@
 //      middle of a corridor or doorway, and smooths the result,
 //   3. walks towards a point a little way along that corrected route, sideways if need
 //      be (the G1 can), while turning to face along it,
-//   4. picks a speed from how sharply the route bends, how much room there is and how far
-//      the goal is, and
+//   4. picks a speed from how sharply the route bends and how far the goal is, and
 //   5. refuses any command that would bring the body into an obstacle within a second.
 //
 // A route that cuts a corner therefore still gets walked through the middle of the gap.
@@ -75,8 +74,6 @@ public:
     shift_range_ = declare("shift_range", 0.4);          // how far sideways a route point may slide (m)
     turn_gain_ = declare("turn_gain", 2.0);              // rad/s of turn per rad of heading error
     bend_slowdown_ = declare("bend_slowdown", 1.2);      // larger slows more for bends
-    stop_slope_ = declare("stop_slope", 0.65);           // stopping distance = slope * speed - offset
-    stop_offset_ = declare("stop_offset", 0.18);
     goal_deceleration_ = declare("goal_deceleration", 0.5);
     check_time_ = declare("check_time", 1.0);            // seconds of motion checked for collision
     speed_limit_ = max_speed_;
@@ -103,13 +100,16 @@ public:
     nav2_core::GoalChecker * /*goal_checker*/) override
   {
     costmap_ = costmap_ros_->getCostmap();
-    readInflation();
     const double x = pose.pose.position.x, y = pose.pose.position.y;
     const double yaw = tf2::getYaw(pose.pose.orientation);
 
     std::vector<Point> route = routeAhead(pose);
+    if (route.empty()) {
+      throw nav2_core::PlannerException("G1 controller: no route to follow");
+    }
     if (route.size() < 2) {
-      throw nav2_core::PlannerException("G1 controller: no route ahead of the robot");
+      // The last stretch: only the goal is left, so walk straight to it.
+      route.insert(route.begin(), {x, y});
     }
     const double goal_distance = remaining_;
     std::vector<Point> centred = centre(route);
@@ -128,17 +128,16 @@ public:
       heading = std::atan2(centred[i].y - centred[i - 1].y, centred[i].x - centred[i - 1].x);
     }
 
-    // Speed: slower for bends, for little room and when the goal is near.
-    double bend = 0, tightest = std::numeric_limits<double>::max(), along = 0;
+    // Speed: slower for bends and when the goal is near. Walls beside the route do not slow
+    // it down; the check further below stops it running into anything ahead.
+    double bend = 0, along = 0;
     const double first = std::atan2(centred[1].y - centred[0].y, centred[1].x - centred[0].x);
     for (size_t i = 1; i < centred.size() && along < 1.2; ++i) {
       along += std::hypot(centred[i].x - centred[i - 1].x, centred[i].y - centred[i - 1].y);
       const double direction = std::atan2(centred[i].y - centred[i - 1].y, centred[i].x - centred[i - 1].x);
       bend = std::max(bend, std::fabs(wrap(direction - first)));
-      tightest = std::min(tightest, gap(centred[i].x, centred[i].y));
     }
     double speed = std::min(speed_limit_, max_speed_) / (1.0 + bend_slowdown_ * bend);
-    speed = std::min(speed, (tightest + stop_offset_) / stop_slope_);
     speed = std::min(speed, std::sqrt(2.0 * goal_deceleration_ * std::max(goal_distance, 0.0)) + 0.05);
     speed = std::max(speed, std::min(min_speed_, goal_distance));
     const double now_speed = std::hypot(velocity.linear.x, velocity.linear.y);
@@ -146,6 +145,10 @@ public:
 
     // Walk towards the target in the robot's own frame; turn to face along the route.
     const double bearing = wrap(std::atan2(target.y - y, target.x - x) - yaw);
+    // On the last stretch face the way the goal asks for instead of the way of travel.
+    if (goal_distance < 0.3 && !plan_.poses.empty()) {
+      heading = goal_yaw_;
+    }
     const double heading_error = wrap(heading - yaw);
     double vx = speed * std::cos(bearing), vy = speed * std::sin(bearing);
     // Keep the direction but fit inside what the legs can do in each axis.
@@ -186,35 +189,11 @@ public:
   }
 
 private:
-  // The inflation layer's shape, needed to turn a cost back into a distance. Humble's layer
-  // has no getters, so the values are read from the costmap node's parameters.
-  void readInflation()
-  {
-    inscribed_ = costmap_ros_->getLayeredCostmap()->getInscribedRadius();
-    rclcpp::Parameter value;
-    if (costmap_ros_->get_parameter("inflation_layer.cost_scaling_factor", value)) {
-      decay_ = value.as_double();
-    }
-    if (costmap_ros_->get_parameter("inflation_layer.inflation_radius", value)) {
-      inflation_radius_ = value.as_double();
-    }
-  }
-
   unsigned char cost(double wx, double wy) const
   {
     unsigned int mx, my;
     if (!costmap_->worldToMap(wx, wy, mx, my)) {return nav2_costmap_2d::NO_INFORMATION;}
     return costmap_->getCost(mx, my);
-  }
-
-  // Gap between the body and the nearest obstacle at a point, from the inflated cost.
-  double gap(double wx, double wy) const
-  {
-    const unsigned char c = cost(wx, wy);
-    if (c == nav2_costmap_2d::NO_INFORMATION) {return inflation_radius_ - inscribed_;}
-    if (c >= nav2_costmap_2d::INSCRIBED_INFLATED_OBSTACLE) {return 0.0;}
-    if (c == nav2_costmap_2d::FREE_SPACE) {return inflation_radius_ - inscribed_;}
-    return -std::log(c / 252.0) / decay_;
   }
 
   // The route from the point nearest the robot to `horizon_` metres on, in the costmap frame.
@@ -230,6 +209,7 @@ private:
       throw nav2_core::PlannerException(std::string("G1 controller: ") + error.what());
     }
     const double tyaw = tf2::getYaw(transform.transform.rotation);
+    goal_yaw_ = wrap(tf2::getYaw(plan_.poses.back().pose.orientation) + tyaw);
     const double c = std::cos(tyaw), s = std::sin(tyaw);
     std::vector<Point> all;
     all.reserve(plan_.poses.size());
@@ -347,9 +327,8 @@ private:
   nav_msgs::msg::Path plan_;
   double max_speed_ = 0.8, min_speed_ = 0.25, max_backward_ = 0.3, max_sideways_ = 0.35, max_turn_ = 0.8;
   double acceleration_ = 0.8, lookahead_ = 0.6, horizon_ = 2.0, shift_range_ = 0.4, turn_gain_ = 2.0;
-  double bend_slowdown_ = 1.2, stop_slope_ = 0.65, stop_offset_ = 0.18, goal_deceleration_ = 0.5, check_time_ = 1.0;
-  double speed_limit_ = 0.8, remaining_ = 0;
-  double inscribed_ = 0.32, decay_ = 2.0, inflation_radius_ = 0.5;
+  double bend_slowdown_ = 1.2, goal_deceleration_ = 0.5, check_time_ = 1.0;
+  double speed_limit_ = 0.8, remaining_ = 0, goal_yaw_ = 0;
   int blocked_cycles_ = 0;
 };
 
