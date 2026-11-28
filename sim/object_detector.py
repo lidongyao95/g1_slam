@@ -244,10 +244,25 @@ class Tracks:
             item['walked'] = True
         return item['walked']
 
-    def forget(self, now):
-        # A person may walk off while unseen; do not keep a place for them for long.
-        self.items = {key: item for key, item in self.items.items()
-                      if now - item['seen'] < (2. if item.get('kind') == 'person' else MEMORY)}
+    def forget(self, now, sensor=None):
+        """Drop what is no longer there.
+
+        A person may walk off while unseen, so their place is kept for two seconds only.
+        Other things are remembered while the lidar cannot see their place: right beside
+        the robot (too low for it) or beyond its sight. A place the lidar does look at and
+        finds empty is forgotten after a second and a half; otherwise something that has
+        left would keep blocking the way on the costmap.
+        """
+        def keep(item):
+            unseen = now - item['seen']
+            if item.get('kind') == 'person':
+                return unseen < 2.
+            if sensor is not None and unseen > 1.5:
+                away = float(np.hypot(*(item['shape']['centre'] - sensor)))
+                if 1.2 < away < SIGHT - 0.5:
+                    return False
+            return unseen < MEMORY
+        self.items = {key: item for key, item in self.items.items() if keep(item)}
 
     def velocity(self, key, now):
         """Speed of a walking object along x and y (m/s), from where it was seen over the last second."""
@@ -379,7 +394,7 @@ def main():
             marker.color.r, marker.color.g, marker.color.b, marker.color.a = 1., .2, .8, .6
             marker.lifetime.nanosec = 500_000_000
             message.markers.append(marker)
-        tracks.forget(now)
+        tracks.forget(now, np.array([t.x, t.y]))
         publisher.publish(message)
         remembered = tracks.outline_points(static.floor, now, args.predict, np.array([t.x, t.y])).astype('<f4')
         outline = PointCloud2()

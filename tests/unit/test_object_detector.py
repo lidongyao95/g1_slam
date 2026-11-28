@@ -127,6 +127,17 @@ class Remembering(unittest.TestCase):
         self.assertEqual(detector.classify(shape, True, 'motion'), 'person')
         self.assertEqual(detector.classify(shape, False, 'both'), 'person')
 
+    def test_an_empty_place_in_view_is_forgotten_but_one_beside_the_robot_is_kept(self):
+        tracks = detector.Tracks()
+        box = block(.35, .35, .75)
+        for offset in (3., 0.8):                           # one in plain view, one right beside the robot
+            there = box + [offset, 0., 0.]
+            key, _, _ = tracks.update(there[:, :2], there[:, 2], 0.)
+            tracks.items[key]['kind'] = 'box'
+        tracks.forget(2., sensor=np.array([0., 0.]))
+        self.assertEqual(len(tracks.items), 1)
+        self.assertLess(list(tracks.items.values())[0]['shape']['centre'][0], 1.2)
+
     def test_far_points_near_a_wall_are_left_to_the_map(self):
         class Map(detector.StaticMap):
             def __init__(self):

@@ -14,6 +14,7 @@ stages:
       - {name: map-maze-loop, run: sim map --scene maze-loop --gantry}
       - {name: map-maze-complex, run: sim map --scene maze-complex --gantry}
       - {name: map-office, run: sim map --scene office --gantry}
+      - {name: map-plaza, run: sim map --scene plaza --gantry}
 
   - name: checks
     cases:
@@ -54,3 +55,10 @@ stages:
       - {name: lidar-gallery, run: sim nav --scene office --goal corridor --actors gallery --detector --timeout 150, repeat: 2, min_clearance: 0.03}
       - {name: lidar-person-crossing, run: sim nav --scene office --goal corridor --actors crossing --detector --timeout 150, repeat: 2}
       - {name: lidar-person-walking, run: sim nav --scene office --goal corridor --actors corridor --detector --timeout 150}
+      # A square with ten people walking across it.
+      - {name: plaza-crowd, run: sim nav --scene plaza --goal across --actors crowd --lite --timeout 150, repeat: 2}
+      - {name: plaza-crowd-full, run: sim nav --scene plaza --goal across --actors crowd --truth-objects --timeout 150}
+      # Two people step out across the robot's way, timed to meet it, and do not stop. Without
+      # the controller's look-ahead (tests/scenarios/no_prediction.yaml) 7 of 10 runs touched one.
+      - {name: plaza-ambush, run: sim nav --scene plaza --goal across --actors ambush --lite --timeout 120, repeat: 3}
+      - {name: plaza-ambush-full, run: sim nav --scene plaza --goal across --actors ambush --truth-objects --timeout 120, repeat: 2}
