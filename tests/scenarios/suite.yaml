@@ -44,3 +44,11 @@ stages:
       - {name: office-box-in-door, run: sim nav --scene office --goal d --actors box-door --timeout 90 --lite, expect: aborted}
       - {name: office-person-in-passage, run: sim nav --scene office --goal b --actors passage --timeout 150 --lite, repeat: 2}
       - {name: office-person-walking, run: sim nav --scene office --goal corridor --actors corridor --timeout 150 --lite, repeat: 2}
+      # The same in the full simulation, where the lidar detector has to tell what is in the door.
+      - {name: lidar-person-leaves-door, run: sim nav --scene office --goal d --actors door --detector --timeout 150}
+      - {name: lidar-person-stays-in-door, run: sim nav --scene office --goal d --actors door-forever --detector --timeout 150, expect: aborted}
+      - {name: lidar-box-in-door, run: sim nav --scene office --goal d --actors box-door --detector --timeout 90, expect: aborted}
+      - {name: lidar-table-in-door, run: sim nav --scene office --goal d --actors table-door --detector --timeout 90, expect: aborted}
+      - {name: lidar-panel-in-door, run: sim nav --scene office --goal d --actors panel-door --detector --timeout 90, expect: aborted}
+      - {name: lidar-person-in-passage, run: sim nav --scene office --goal b --actors passage --detector --timeout 150}
+      - {name: lidar-person-walking, run: sim nav --scene office --goal corridor --actors corridor --detector --timeout 150}
