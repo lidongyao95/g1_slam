@@ -32,26 +32,31 @@ MAP_MARGIN = 0.15    # points this close to a wall on the map belong to the wall
 def measure(xy, height):
     """Length, width, height and roundness of one object from its points.
 
-    Length and width are the extents along the object's own long and short axes.
-    Roundness is the area of the outline divided by length x width: about 0.79 for a
-    disc and 1.0 for a rectangle.
+    Length and width are the sides of the smallest rectangle that holds the object's
+    outline, whichever way the object is turned. Roundness is the area of the outline
+    divided by the area of that rectangle: about 0.79 for a disc and 1.0 for a rectangle.
     """
     centre = xy.mean(axis=0)
-    offset = xy - centre
-    if len(xy) >= 3:
-        _, _, axes = np.linalg.svd(offset, full_matrices=False)
-        along = offset @ axes.T
-    else:
-        along = offset
-    length, width = sorted(np.ptp(along, axis=0), reverse=True)
-    fill = 1.0
-    if len(xy) >= 6 and width > 0.1:
-        try:
-            fill = ConvexHull(xy).volume / max(length * width, 1e-6)
-        except QhullError:
-            pass
-    return dict(centre=centre, length=float(length), width=float(width),
-                height=float(np.percentile(height, 95)), fill=float(fill))
+    length, width, fill = float(np.ptp(xy, axis=0).max()), 0.0, 1.0
+    try:
+        hull = ConvexHull(xy)
+        outline = xy[hull.vertices]
+        best = None
+        # The smallest enclosing rectangle has one side along an edge of the outline.
+        for edge in np.diff(np.vstack([outline, outline[:1]]), axis=0):
+            size = np.hypot(*edge)
+            if size < 1e-9:
+                continue
+            ux, uy = edge / size
+            extent = np.ptp(outline @ np.array([[ux, -uy], [uy, ux]]), axis=0)
+            if best is None or extent[0] * extent[1] < best[0] * best[1]:
+                best = extent
+        length, width = sorted(map(float, best), reverse=True)
+        fill = float(hull.volume / max(length * width, 1e-6))
+    except (QhullError, TypeError, ValueError):
+        pass          # too few points, or all in a line: keep the plain extent
+    return dict(centre=centre, length=length, width=width,
+                height=float(np.percentile(height, 95)), fill=fill)
 
 
 def classify(shape, moved=False):
