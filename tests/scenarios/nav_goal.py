@@ -49,6 +49,8 @@ class Probe(Node):
   self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[];self.closest=None
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
+  self.guard={}   # how often the proximity reflex stepped in, by what it said it was doing
+  self.create_subscription(String,'/g1/guard_status',lambda m:self.guard.__setitem__(m.data,self.guard.get(m.data,0)+1),50)
   self.create_subscription(Float32,'/g1_sim/realtime_ratio',lambda m:self.pace.append(m.data),10)
  def on_clearance(self,m):
   gap,contacts=m.data[0],int(m.data[1])
@@ -202,6 +204,7 @@ def main():
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
   result['closest_at']=n.closest
+  result['guard_commands']=n.guard
   # A brush is a touch of at most 0.2 s (10 checks at 50 a second) that the robot walks on from.
   fell=n.lowest is not None and n.lowest<.55
   result['fell']=fell
