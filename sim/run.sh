@@ -269,12 +269,14 @@ run_navigation() {
     session_wait
 }
 
-# Stop the simulator so it flushes its frames, then turn them into a video.
+# Stop the simulator so it writes its record of the run, then draw the video from it.
 finish_recording() {
     [[ -n "$record" ]] || return 0
     stop_owned
     pids=()
-    "$repo/.deps/venv/bin/python" "$repo/tests/scenarios/plot_run.py" --stills "$run_dir/frames" >"$run_dir/video.log" 2>&1 || true
+    say "正在根据记录绘制录像"
+    "$repo/.deps/venv/bin/python" "$repo/sim/recorder.py" "$run_dir/frames" >"$run_dir/video.log" 2>&1 || say "录像绘制失败，见 video.log"
+    "$repo/.deps/venv/bin/python" "$repo/tests/scenarios/plot_run.py" --stills "$run_dir/frames" >>"$run_dir/video.log" 2>&1 || true
     if [[ -s "$run_dir/frames/video.mp4" ]]; then say "录像 $run_dir/frames/video.mp4"; else say "没有生成录像（需要 ffmpeg），截图在 $run_dir/frames/"; fi
 }
 

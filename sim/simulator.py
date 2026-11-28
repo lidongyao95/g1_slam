@@ -313,7 +313,8 @@ def main():
     recorder=None
     if args.record:
         from recorder import Recorder
-        recorder=Recorder(node.model,scene,args.record,node.base)
+        recorder=Recorder(scene_path,scene.floor,args.record,node.base,
+                          scene_map.read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.})
         node.create_subscription(PlanMsg,'/plan',lambda m:recorder.set_plan(
             [(p.pose.position.x,p.pose.position.y) for p in m.poses]),1)
     viewer=None
@@ -331,7 +332,7 @@ def main():
         while rclpy.ok() and (viewer is None or viewer.is_running()):
             node.step();steps+=1
             if steps%5==0:rclpy.spin_once(node,timeout_sec=0.)   # services and subscriptions, 100 times a second
-            if recorder:recorder.step(node.data,node.data.site_xpos[node.imu_site])
+            if recorder:recorder.step(node.data)
             now=time.monotonic()
             if now-pace_wall>=1.:
                 pace_pub.publish(Float32(data=float((node.data.time-pace_sim)/(now-pace_wall))))
