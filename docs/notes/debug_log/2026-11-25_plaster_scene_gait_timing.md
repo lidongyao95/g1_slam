@@ -2,9 +2,9 @@
 
 ## 现象和范围
 
-在 4622（`sjtu-PowerEdge-T640-00`、Ubuntu / ROS 2 Humble、RTX 4090）的 B3 第七步，G1 释放支撑后行走不稳、画面断续。排查使用 `B1_run03` 的石膏场景，测试均为 MuJoCo 仿真；未连接或驱动真实 G1。
+在 devbox（`devbox`、Ubuntu / ROS 2 Humble、RTX 4090）的 B3 第七步，G1 释放支撑后行走不稳、画面断续。排查使用 `B1_run03` 的石膏场景，测试均为 MuJoCo 仿真；未连接或驱动真实 G1。
 
-先前曾有旧进程加载 `sim/generated/B1_run03_preview/scene.xml`，其中包含 29,420 个扫描显示/碰撞盒。该进程已停止，旧生成器、独立 `scan_preview.sh` 入口和 4622/4322 的旧场景产物已移除。**本次新的踉跄复现加载的是 `sim/generated/B1_run03/scene.xml`，不是旧体素场景。** 实际 XML 使用连续石膏显示网格和从同一表面三角面构造的 8 mm 碰撞薄层。
+先前曾有旧进程加载 `sim/generated/B1_run03_preview/scene.xml`，其中包含 29,420 个扫描显示/碰撞盒。该进程已停止，旧生成器、独立 `scan_preview.sh` 入口和 devbox/devbox-b 的旧场景产物已移除。**本次新的踉跄复现加载的是 `sim/generated/B1_run03/scene.xml`，不是旧体素场景。** 实际 XML 使用连续石膏显示网格和从同一表面三角面构造的 8 mm 碰撞薄层。
 
 ## 实测与判断
 
@@ -38,7 +38,7 @@
 - 图形导航入口在启动时核对实际 NVIDIA OpenGL renderer，软件渲染时报错。GPU 只加速当前图形渲染；不把原生 MuJoCo 物理、CPU 雷达求交或 CPU ONNX 推理说成 GPU 运算。
 - 可选环境变量 `G1_SIM_DIAGNOSTICS` 指定 JSONL 路径，记录实时倍率、姿态、LowCmd 新鲜度、支撑释放及石膏接触；默认不生成诊断数据。
 
-代码在 Mac 修改后同步至 4622。用户入口统一为 `03_simulation.sh nav`；点云降采样和 DUFOMap 内部网格不是旧场景碰撞实现，继续保留。
+代码在 Mac 修改后同步至 devbox。用户入口统一为 `03_simulation.sh nav`；点云降采样和 DUFOMap 内部网格不是旧场景碰撞实现，继续保留。
 
 ## 验证和限制
 
@@ -61,12 +61,12 @@ bash scripts/env/ros_overlay_ns.sh ./scripts/simulation/03_simulation.sh nav sim
 .deps/venv/bin/python scripts/checks/check_plaster_raycast.py sim/generated/B1_run03
 ```
 
-4622 证据目录：`/home/sjtu/ldy/g1_real_data/records/gait-diagnosis-20261125/`。
+devbox 证据目录：`/home/devbox/ldy/g1_real_data/records/gait-diagnosis-20261125/`。
 
 - `full-before-fix/`、`no-contacts/`、`flat/`、`full/`：对应对照日志、接触遥测和 `summary.json`。
 - `ray.log`、`ray-fixed.log`：射线耗时及参考距离比较。
 - `nav-result.json`、`navigation-summary.json`、`nav-telemetry.jsonl`：完整导航结果及遥测。
 - ROS 会话：`sim/generated/workflow_logs/simulation-20261125-112544-rpGFFH/`。
-- 旧产物删除清单：`/home/sjtu/ldy/g1_real_data/records/plaster-cleanup-20261125/`。
+- 旧产物删除清单：`/home/devbox/ldy/g1_real_data/records/plaster-cleanup-20261125/`。
 
 后续看到踉跄时，先确认实际场景路径、碰撞接触、NVIDIA renderer 和实时倍率；不要仅凭视觉判断为体素残留，也不要因 GPU 有占用便认定整条链路实时。
