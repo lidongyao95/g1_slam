@@ -191,7 +191,10 @@ run_mapping() {
     check_file "$map_dir/map.pcd"
     stop_owned
     pids=()
-    export_map --resolution 0.05
+    # The 10 cm mapping voxels give a dense cloud, so walls are kept at their measured
+    # thickness. Growing them by a cell (the exporter's default, meant for sparse scans)
+    # leaves an 80 cm corridor no wider than the robot.
+    export_map --resolution 0.05 --dilate 0
     scene_tool origin "$scene" "$map_dir" "$scene_x" "$scene_y" "$scene_yaw" ${gantry:+--gantry}
     say "建图完成：$map_dir"
     say "下一步：./g1_slam sim nav $map_name"
