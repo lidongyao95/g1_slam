@@ -207,8 +207,11 @@ class Tracks:
         if stale and not item['walked']:
             old = self.centres(stale)
             gap = float(np.hypot(*(old[:, None] - seen[None]).transpose(2, 0, 1)).min())
-            item['away'] = item['away'] + 1 if gap > 0.25 else 0
-            item['walked'] = item['away'] >= 3
+            # 0.4 m for a full second. With 0.25 m for 0.6 s a round table in a doorway was once
+            # taken for a walker: the door frame hides a different part of it as the robot comes
+            # nearer, and the part seen now lay clear of the part seen before.
+            item['away'] = item['away'] + 1 if gap > 0.4 else 0
+            item['walked'] = item['away'] >= 5
         if item['walked']:
             for cell in stale:
                 del item['surface'][cell]
