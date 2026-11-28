@@ -21,7 +21,10 @@ fi
 ARCH="$(uname -m)"
 # Default keeps the historical x86 behaviour; on the robot only driver + FAST-LIO
 # are needed until Open3D is available for aarch64.
-G1_BUILD_PACKAGES="${G1_BUILD_PACKAGES:-livox_ros_driver2 fast_lio open3d_loc}"
+default_packages="livox_ros_driver2 fast_lio open3d_loc"
+# The behavior tree nodes are only used by the simulation's full navigation profile.
+[[ "$ROS_DISTRO" != humble ]] || default_packages+=" g1_nav"
+G1_BUILD_PACKAGES="${G1_BUILD_PACKAGES:-$default_packages}"
 
 # rsync source-only deployment removes the generated ROS-edition manifest.
 livox_driver="$REPO_ROOT/.deps/src/livox_ros_driver2"
@@ -135,7 +138,7 @@ fi
 
 echo "ROS distro: $ROS_DISTRO | arch: $ARCH | packages: $G1_BUILD_PACKAGES"
 colcon build \
-    --base-paths .deps/src/livox_ros_driver2 packages/fast_lio packages/open3d_loc \
+    --base-paths .deps/src/livox_ros_driver2 packages/fast_lio packages/open3d_loc packages/g1_nav \
     --packages-select $G1_BUILD_PACKAGES \
     --executor sequential \
     --event-handlers console_direct+ \
@@ -151,6 +154,9 @@ fi
 if [[ " $G1_BUILD_PACKAGES " == *" open3d_loc "* ]]; then
     expected_outputs+=(install/open3d_loc/lib/open3d_loc/global_localization_node
                        install/open3d_loc/lib/open3d_loc/global_initialize)
+fi
+if [[ " $G1_BUILD_PACKAGES " == *" g1_nav "* ]]; then
+    expected_outputs+=(install/g1_nav/lib/libg1_nav_bt_nodes.so)
 fi
 for output in "${expected_outputs[@]}"; do
     if [[ ! -e "$output" ]]; then

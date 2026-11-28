@@ -1,0 +1,53 @@
+<!--
+  How the G1 goes to a goal.
+
+  Normal case: plan a route once a second and follow it. A box that appears on the way
+  simply changes the next plan; a person walking past is avoided by the controller.
+
+  When that fails (no route, or the controller cannot follow), the tree picks one of:
+
+    1. A person stands on the way we had and there is no other route:
+       stand still and try again every second, for up to `seconds` of patience.
+    2. The robot is almost touching something: take a short step away from it.
+    3. Anything else: clear the costmaps and retry for a few seconds, then give up.
+
+  Each case says what it is doing on /g1/nav_status.
+-->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="100000" name="NavigateOrRecover">
+      <PipelineSequence name="Navigate">
+        <RateController hz="1.0">
+          <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+        </RateController>
+        <Sequence>
+          <Report message="walking to the goal"/>
+          <FollowPath path="{path}" controller_id="FollowPath"/>
+        </Sequence>
+      </PipelineSequence>
+      <ReactiveFallback name="Recover">
+        <GoalUpdated/>
+        <Sequence name="WaitForPerson">
+          <PersonBlocksPath path="{path}" lookahead="6.0" margin="0.7" kind="person"/>
+          <Within seconds="60.0" idle_reset="5.0"/>
+          <Report message="a person is in the only way through; waiting"/>
+          <Wait wait_duration="1.0"/>
+        </Sequence>
+        <Sequence name="StepAway">
+          <StepAwayFromObstacle trigger="0.10" clear="0.20" speed="0.2" timeout="4.0"/>
+          <Report message="too close to an obstacle; stepped away"/>
+        </Sequence>
+        <Sequence name="RetryBriefly">
+          <Within seconds="5.0" idle_reset="5.0"/>
+          <Report message="no route; clearing the map of old obstacles and trying again"/>
+          <ClearEntireCostmap name="ClearLocal" service_name="local_costmap/clear_entirely_local_costmap"/>
+          <ClearEntireCostmap name="ClearGlobal" service_name="global_costmap/clear_entirely_global_costmap"/>
+          <Wait wait_duration="1.0"/>
+        </Sequence>
+        <ForceFailure>
+          <Report message="giving up: the way is blocked and there is no other route"/>
+        </ForceFailure>
+      </ReactiveFallback>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

@@ -67,6 +67,8 @@ class LiteSim(Node):
         self.origin = scene_map.read_origin(map_dir)
         self.cast = Cast(scene.actors[actors], self.origin) if actors else None
         self.objects_pub = self.create_publisher(MarkerArray, '/g1_sim/objects', 10)
+        # What a detector would report: only the people and boxes the lidar can see.
+        self.detected_pub = self.create_publisher(MarkerArray, '/g1/objects', 10)
         self.create_service(Trigger, '/g1/actors_start', self.start_actors)
         self.rate = rate
         self.noise = noise
@@ -129,6 +131,15 @@ class LiteSim(Node):
         if self.cast:
             extra.extend(self.cast.rectangles(self.time))
         return np.vstack([self.rectangles, *extra]) if extra else self.rectangles
+
+    def visible(self, x, y):
+        """Can the lidar see the point: within range and no wall in between."""
+        offset = np.array([x, y]) - self.pose[:2]
+        distance = float(np.linalg.norm(offset))
+        if distance > LIDAR_RANGE or distance < 1e-6:
+            return distance <= LIDAR_RANGE
+        walls = self.rectangles[self.rectangles[:, 4] >= SEE_OVER]
+        return bool(ray_hits(self.pose[:2], (offset / distance)[None], walls).min(initial=np.inf) > distance)
 
     def gap(self, position, rectangles):
         """Distance from the body's edge to the nearest rectangle; negative when overlapping."""
@@ -214,7 +225,12 @@ class LiteSim(Node):
         pose.pose.position.z = .75 if self.obstacle_active else -5.
         self.obstacle_pose_pub.publish(pose)
         if self.cast:
-            self.objects_pub.publish(self.cast.markers(self.time, stamp))
+            everyone = self.cast.markers(self.time, stamp)
+            self.objects_pub.publish(everyone)
+            seen = MarkerArray()
+            seen.markers = [marker for marker, (x, y) in zip(everyone.markers, self.cast.positions(self.time))
+                            if self.visible(x, y)]
+            self.detected_pub.publish(seen)
         self.clearance_pub.publish(Float32MultiArray(
             data=[self.gap(self.pose[:2], self.obstacles()), float(self.contacts)]))
         tmp = self.status_path.with_name(self.status_path.name + f'.tmp-{os.getpid()}')

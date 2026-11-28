@@ -148,3 +148,11 @@ behavior_server:
     max_rotational_vel: 0.8
     min_rotational_vel: 0.2
     rotational_acc_lim: 1.5
+
+# The behavior tree (shared/nav/navigate.xml) and the library with its G1-specific nodes
+# (packages/g1_nav). plugin_lib_names is added to the base list by the launch file.
+bt_navigator:
+  ros__parameters:
+    default_nav_to_pose_bt_xml: shared/nav/navigate.xml
+    extra_plugin_lib_names:
+    - g1_nav_bt_nodes

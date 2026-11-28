@@ -48,6 +48,11 @@ def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacle
   for name in ('local_costmap','global_costmap'):
    params[name][name]['ros__parameters']['inflation_layer']['inflation_radius']=corridor_width/2
  if extra:overlay(params,yaml.safe_load(Path(extra).read_text()))
+ navigator=params.get('bt_navigator',{}).get('ros__parameters',{})
+ # A profile names its behavior tree relative to the repository and lists extra node libraries.
+ tree=navigator.get('default_nav_to_pose_bt_xml')
+ if tree and not Path(tree).is_absolute():navigator['default_nav_to_pose_bt_xml']=str(Path(source).resolve().parents[2]/tree)
+ navigator['plugin_lib_names']=navigator.get('plugin_lib_names',[])+navigator.pop('extra_plugin_lib_names',[])
  for section in params.values():
   stack=[section] if isinstance(section,dict) else []
   while stack:

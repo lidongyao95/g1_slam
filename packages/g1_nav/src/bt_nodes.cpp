@@ -1,0 +1,339 @@
+// Behavior tree nodes for the G1.
+//
+//   PersonBlocksPath     is someone standing on the way we were going?
+//   Within               has this branch been running for less than a set time?
+//   Report               say on /g1/nav_status what the robot is doing and why
+//   StepAwayFromObstacle take a short step away from the nearest wall or object
+//
+// They take the ROS node and the TF buffer from the blackboard, as Nav2's own nodes do.
+// Built and tested on ROS 2 Humble only.
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <string>
+
+#include "behaviortree_cpp_v3/action_node.h"
+#include "behaviortree_cpp_v3/bt_factory.h"
+#include "behaviortree_cpp_v3/condition_node.h"
+#include "geometry_msgs/msg/twist.hpp"
+#include "nav_msgs/msg/occupancy_grid.hpp"
+#include "nav_msgs/msg/path.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/string.hpp"
+#include "tf2/utils.h"
+#include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
+#include "tf2_ros/buffer.h"
+#include "visualization_msgs/msg/marker_array.hpp"
+
+namespace g1_nav
+{
+
+// The tree's own node is spun by bt_navigator only while an action waits, so each of our
+// nodes listens on a callback group that it spins itself, once per tick.
+class Listener
+{
+public:
+  explicit Listener(const rclcpp::Node::SharedPtr & node)
+  : node_(node)
+  {
+    group_ = node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false);
+    executor_.add_callback_group(group_, node_->get_node_base_interface());
+  }
+  rclcpp::SubscriptionOptions options() const
+  {
+    rclcpp::SubscriptionOptions options;
+    options.callback_group = group_;
+    return options;
+  }
+  void spin() {executor_.spin_some();}
+  rclcpp::Node::SharedPtr node_;
+
+private:
+  rclcpp::CallbackGroup::SharedPtr group_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+};
+
+static rclcpp::Node::SharedPtr tree_node(const BT::NodeConfiguration & config)
+{
+  return config.blackboard->get<rclcpp::Node::SharedPtr>("node");
+}
+
+// Where the robot is in the frame of `frame`. False when TF does not know yet.
+static bool robot_pose(
+  const BT::NodeConfiguration & config, const std::string & frame, double & x, double & y, double & yaw)
+{
+  auto buffer = config.blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer");
+  std::string base = "base_footprint";
+  tree_node(config)->get_parameter_or<std::string>("robot_base_frame", base, base);
+  try {
+    auto transform = buffer->lookupTransform(frame, base, tf2::TimePointZero);
+    x = transform.transform.translation.x;
+    y = transform.transform.translation.y;
+    yaw = tf2::getYaw(transform.transform.rotation);
+    return true;
+  } catch (const tf2::TransformException &) {
+    return false;
+  }
+}
+
+// SUCCESS when an object of class `kind` stands within `margin` of the path, no further
+// than `lookahead` metres ahead of the robot along it.
+class PersonBlocksPath : public BT::ConditionNode
+{
+public:
+  PersonBlocksPath(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::ConditionNode(name, config), listener_(tree_node(config))
+  {
+    subscription_ = listener_.node_->create_subscription<visualization_msgs::msg::MarkerArray>(
+      "/g1/objects", 10,
+      [this](visualization_msgs::msg::MarkerArray::SharedPtr message) {
+        objects_ = message;
+        received_ = listener_.node_->now();
+      }, listener_.options());
+  }
+
+  static BT::PortsList providedPorts()
+  {
+    return {
+      BT::InputPort<nav_msgs::msg::Path>("path", "The last route that was found"),
+      BT::InputPort<double>("lookahead", 6.0, "How far ahead along the route to look (m)"),
+      BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
+      BT::InputPort<std::string>("kind", "person", "Class of object to look for"),
+    };
+  }
+
+  BT::NodeStatus tick() override
+  {
+    listener_.spin();
+    nav_msgs::msg::Path path;
+    if (!getInput("path", path) || path.poses.empty() || !objects_) {
+      return BT::NodeStatus::FAILURE;
+    }
+    // A detection older than two seconds says nothing about now.
+    if ((listener_.node_->now() - received_).seconds() > 2.0) {
+      return BT::NodeStatus::FAILURE;
+    }
+    double lookahead = 6.0, margin = 0.7;
+    std::string kind = "person";
+    getInput("lookahead", lookahead);
+    getInput("margin", margin);
+    getInput("kind", kind);
+
+    double x = 0, y = 0, yaw = 0;
+    size_t start = 0;
+    if (robot_pose(config(), path.header.frame_id, x, y, yaw)) {
+      double best = std::numeric_limits<double>::max();
+      for (size_t i = 0; i < path.poses.size(); ++i) {
+        const auto & p = path.poses[i].pose.position;
+        const double d = std::hypot(p.x - x, p.y - y);
+        if (d < best) {best = d; start = i;}
+      }
+    }
+    double travelled = 0;
+    for (size_t i = start; i < path.poses.size() && travelled <= lookahead; ++i) {
+      const auto & p = path.poses[i].pose.position;
+      if (i > start) {
+        const auto & q = path.poses[i - 1].pose.position;
+        travelled += std::hypot(p.x - q.x, p.y - q.y);
+      }
+      for (const auto & marker : objects_->markers) {
+        if (marker.ns != kind) {continue;}
+        const double reach = margin + marker.scale.x / 2;
+        if (std::hypot(marker.pose.position.x - p.x, marker.pose.position.y - p.y) <= reach) {
+          return BT::NodeStatus::SUCCESS;
+        }
+      }
+    }
+    return BT::NodeStatus::FAILURE;
+  }
+
+private:
+  Listener listener_;
+  rclcpp::Subscription<visualization_msgs::msg::MarkerArray>::SharedPtr subscription_;
+  visualization_msgs::msg::MarkerArray::SharedPtr objects_;
+  rclcpp::Time received_;
+};
+
+// SUCCESS while the branch it sits in has been ticked for less than `seconds` in a row.
+// If nothing ticks it for `idle_reset` seconds the count starts again, so each new
+// blockage gets the full time.
+class Within : public BT::ConditionNode
+{
+public:
+  Within(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::ConditionNode(name, config), node_(tree_node(config)) {}
+
+  static BT::PortsList providedPorts()
+  {
+    return {
+      BT::InputPort<double>("seconds", 60.0, "How long the branch may keep running"),
+      BT::InputPort<double>("idle_reset", 5.0, "Seconds without a tick after which the count restarts"),
+    };
+  }
+
+  BT::NodeStatus tick() override
+  {
+    double seconds = 60.0, idle_reset = 5.0;
+    getInput("seconds", seconds);
+    getInput("idle_reset", idle_reset);
+    const rclcpp::Time now = node_->now();
+    if (!started_ || (now - last_tick_).seconds() > idle_reset) {
+      begin_ = now;
+      started_ = true;
+    }
+    last_tick_ = now;
+    return (now - begin_).seconds() < seconds ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  }
+
+private:
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::Time begin_, last_tick_;
+  bool started_ = false;
+};
+
+// Publishes `message` on /g1/nav_status and logs it when it changes. Always SUCCESS.
+class Report : public BT::SyncActionNode
+{
+public:
+  Report(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::SyncActionNode(name, config), node_(tree_node(config))
+  {
+    publisher_ = node_->create_publisher<std_msgs::msg::String>("/g1/nav_status", 10);
+  }
+
+  static BT::PortsList providedPorts()
+  {
+    return {BT::InputPort<std::string>("message", "What the robot is doing and why")};
+  }
+
+  BT::NodeStatus tick() override
+  {
+    std_msgs::msg::String status;
+    getInput("message", status.data);
+    static std::string last;
+    if (status.data != last) {
+      RCLCPP_INFO(node_->get_logger(), "G1: %s", status.data.c_str());
+      last = status.data;
+    }
+    publisher_->publish(status);
+    return BT::NodeStatus::SUCCESS;
+  }
+
+private:
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr publisher_;
+};
+
+// If something is closer than `trigger` metres to the robot's body, walk straight away from
+// it until the gap is `clear` metres or `timeout` seconds pass. FAILURE when nothing is that
+// close, so a fallback can try something else.
+class StepAwayFromObstacle : public BT::StatefulActionNode
+{
+public:
+  StepAwayFromObstacle(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::StatefulActionNode(name, config), listener_(tree_node(config))
+  {
+    subscription_ = listener_.node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
+      "local_costmap/costmap", rclcpp::QoS(1).transient_local(),
+      [this](nav_msgs::msg::OccupancyGrid::SharedPtr message) {grid_ = message;}, listener_.options());
+    publisher_ = listener_.node_->create_publisher<geometry_msgs::msg::Twist>("cmd_vel_nav", 10);
+  }
+
+  static BT::PortsList providedPorts()
+  {
+    return {
+      BT::InputPort<double>("trigger", 0.10, "Step away when the gap to the body is below this (m)"),
+      BT::InputPort<double>("clear", 0.20, "Stop once the gap has grown to this (m)"),
+      BT::InputPort<double>("speed", 0.2, "Walking speed while stepping away (m/s)"),
+      BT::InputPort<double>("body_half_width", 0.29, "Half the width the walking robot covers (m)"),
+      BT::InputPort<double>("timeout", 4.0, "Give up after this long (s)"),
+    };
+  }
+
+  BT::NodeStatus onStart() override
+  {
+    getInput("trigger", trigger_);
+    getInput("clear", clear_);
+    getInput("speed", speed_);
+    getInput("body_half_width", half_width_);
+    getInput("timeout", timeout_);
+    listener_.spin();
+    double gap = 0, bearing = 0;
+    if (!nearest(gap, bearing) || gap >= trigger_) {
+      return BT::NodeStatus::FAILURE;
+    }
+    started_ = listener_.node_->now();
+    RCLCPP_INFO(listener_.node_->get_logger(), "G1: %.2f m from an obstacle, stepping away", gap);
+    return BT::NodeStatus::RUNNING;
+  }
+
+  BT::NodeStatus onRunning() override
+  {
+    listener_.spin();
+    double gap = 0, bearing = 0;
+    const bool known = nearest(gap, bearing);
+    const bool late = (listener_.node_->now() - started_).seconds() > timeout_;
+    if (!known || gap >= clear_ || late) {
+      publisher_->publish(geometry_msgs::msg::Twist());
+      return known && gap >= clear_ ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+    }
+    // `bearing` points at the obstacle in the robot's frame; walk the opposite way.
+    geometry_msgs::msg::Twist command;
+    command.linear.x = -speed_ * std::cos(bearing);
+    command.linear.y = -speed_ * std::sin(bearing);
+    publisher_->publish(command);
+    return BT::NodeStatus::RUNNING;
+  }
+
+  void onHalted() override
+  {
+    publisher_->publish(geometry_msgs::msg::Twist());
+  }
+
+private:
+  // Gap between the body and the nearest occupied cell of the local costmap, and the
+  // direction to that cell in the robot's frame.
+  bool nearest(double & gap, double & bearing)
+  {
+    if (!grid_) {return false;}
+    double x = 0, y = 0, yaw = 0;
+    if (!robot_pose(config(), grid_->header.frame_id, x, y, yaw)) {return false;}
+    const auto & info = grid_->info;
+    double best = std::numeric_limits<double>::max(), best_x = 0, best_y = 0;
+    for (unsigned int row = 0; row < info.height; ++row) {
+      for (unsigned int column = 0; column < info.width; ++column) {
+        if (grid_->data[row * info.width + column] < 100) {continue;}
+        const double cx = info.origin.position.x + (column + 0.5) * info.resolution;
+        const double cy = info.origin.position.y + (row + 0.5) * info.resolution;
+        const double d = std::hypot(cx - x, cy - y);
+        if (d < best) {best = d; best_x = cx; best_y = cy;}
+      }
+    }
+    if (best == std::numeric_limits<double>::max()) {
+      gap = std::numeric_limits<double>::max();
+      return true;
+    }
+    gap = best - half_width_;
+    bearing = std::atan2(best_y - y, best_x - x) - yaw;
+    return true;
+  }
+
+  Listener listener_;
+  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr subscription_;
+  rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr publisher_;
+  nav_msgs::msg::OccupancyGrid::SharedPtr grid_;
+  rclcpp::Time started_;
+  double trigger_ = 0.10, clear_ = 0.20, speed_ = 0.2, half_width_ = 0.29, timeout_ = 4.0;
+};
+
+}  // namespace g1_nav
+
+BT_REGISTER_NODES(factory)
+{
+  factory.registerNodeType<g1_nav::PersonBlocksPath>("PersonBlocksPath");
+  factory.registerNodeType<g1_nav::Within>("Within");
+  factory.registerNodeType<g1_nav::Report>("Report");
+  factory.registerNodeType<g1_nav::StepAwayFromObstacle>("StepAwayFromObstacle");
+}
