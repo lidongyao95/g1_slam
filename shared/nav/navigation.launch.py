@@ -39,10 +39,11 @@ def overlay(base,extra):
  return base
 
 
-def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacles=False,real_navigation=False,ground_z=0.,profile=None):
+def rewrite_params(source,use_sim_time,map_yaml,robot_frame="",planning_obstacles=False,real_navigation=False,ground_z=0.,profile=None,extra=None):
  """Rewrite every node section so the launch arguments win over the shared file."""
  params=yaml.safe_load(Path(source).read_text())
- if profile:overlay(params,yaml.safe_load(Path(profile).read_text()))
+ for layer in (profile,extra):
+  if layer:overlay(params,yaml.safe_load(Path(layer).read_text()))
  for section in params.values():
   stack=[section] if isinstance(section,dict) else []
   while stack:
@@ -160,7 +161,7 @@ def launch_setup(context):
  if not math.isfinite(ground_z):raise ValueError('ground_z must be finite')
  params=rewrite_params(LaunchConfiguration('params_file').perform(context),use_sim_time,map_yaml,
                        robot_frame,planning_obstacles=mode in ('plan','real'),real_navigation=mode=='real',
-                       ground_z=ground_z,profile=profile)
+                       ground_z=ground_z,profile=profile,extra=LaunchConfiguration('extra_params').perform(context))
  actions.append(LogInfo(msg=f'G1 Nav2 mode={mode} profile={profile or "base"} use_sim_time={use_sim_time} map={map_yaml} params={params}'))
  actions.append(remove_on_shutdown(params))
  if mode in ('plan','real'):
@@ -201,6 +202,8 @@ def generate_launch_description():
      DeclareLaunchArgument('ground_z',default_value='0.0',description='real mode: map floor height from export metadata'),
      DeclareLaunchArgument('profile',default_value='',
          description='Name of a parameter profile in shared/nav laid over params.yaml, e.g. full'),
+     DeclareLaunchArgument('extra_params',default_value='',
+         description='A YAML file laid over the parameters last, for trying values without editing the profile'),
      DeclareLaunchArgument('rviz',default_value='true'),
      OpaqueFunction(function=launch_setup),
  ])

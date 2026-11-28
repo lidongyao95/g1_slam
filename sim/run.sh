@@ -7,7 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record= gantry=
+goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params=
 
 usage() {
     cat <<EOF
@@ -26,6 +26,7 @@ nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目�
 nav 的其他参数：
   --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
+  --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
   --start X Y            机器人起点（默认用场景的起点）
   --start-yaw RAD        机器人起始朝向
   --moving-obstacle      场景里加一块来回移动的挡板
@@ -63,6 +64,7 @@ parse_options() {
             --start-yaw) need_args 2 "$#" "$1"; is_number "$2" || usage_error "--start-yaw 需要数字"; start_yaw=$2; shift 2 ;;
             --moving-obstacle) obstacle=(--moving-obstacle); shift ;;
             --profile) need_args 2 "$#" "$1"; profile=$2; shift 2 ;;
+            --params) need_args 2 "$#" "$1"; extra_params=$(absolute "$2"); check_file "$extra_params"; shift 2 ;;
             --obstacle-after|--cancel-after|--obstacle-clear-after)
                 need_args 2 "$#" "$1"
                 is_number "$2" || usage_error "$1 需要秒数"
@@ -214,6 +216,7 @@ run_navigation() {
     stand_up
     local profile_arg=()
     [[ "$profile" == base ]] || profile_arg=("profile:=$profile")
+    [[ -z "$extra_params" ]] || profile_arg+=("extra_params:=$extra_params")
     start_bg nav2 "$sim/start.sh" navigation "map_yaml:=$map_dir/map.yaml" "rviz:=$rviz" "${profile_arg[@]}"
     wait_ready nav --node map_server --node planner_server --node controller_server --node bt_navigator --seconds 60
     timeout 15 /usr/bin/python3 "$sim/operator_cli.py" enable-nav >"$run_dir/nav_enable.log" 2>&1 ||

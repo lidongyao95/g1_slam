@@ -3,8 +3,11 @@
     feature_extract_enable: false
     point_filter_num: 3
     max_iteration: 3
-    filter_size_surf: 0.5
-    filter_size_map: 0.5
+    # Each scan is reduced to one point per cube of this size, placed at the average of the
+    # points inside. With 0.5 m cubes a cube at the foot of a wall mixes floor and wall
+    # points and the average lands up to 0.2 m off the wall, so thin panels come out thick.
+    filter_size_surf: 0.1
+    filter_size_map: 0.1
     cube_side_length: 1000.0
     runtime_pos_log_enable: false
     map_file_path: ./test.pcd

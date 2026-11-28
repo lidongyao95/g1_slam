@@ -70,7 +70,7 @@ class ArchitectureTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         self.context = dict(repo=str(ROOT), mode='plan', use_sim_time='false',
             map_yaml='/field/map.yaml', params_file=str(ROOT / 'shared/nav/params.yaml'),
-            robot_frame='body', rviz='false', profile='')
+            robot_frame='body', rviz='false', profile='', extra_params='')
 
     def launch(self, **values):
         return self.module.launch_setup({**self.context, **values})

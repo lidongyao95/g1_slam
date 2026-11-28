@@ -45,12 +45,13 @@ class Probe(Node):
   self.create_subscription(Bool,'/g1/obstacle_active',lambda m:setattr(self,'obstacle_active',m.data),10)
   self.create_subscription(PoseStamped,'/g1/obstacle_pose',self.on_obstacle,10)
   self.create_subscription(RosPath,'/plan',self.on_plan,10)
-  self.min_clearance=None;self.contacts=0;self.contacts_at_start=None
+  self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[]
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
  def on_clearance(self,m):
   gap,contacts=m.data[0],int(m.data[1])
   if self.contacts_at_start is None:return
   self.min_clearance=gap if self.min_clearance is None else min(self.min_clearance,gap)
+  self.clearances.append(gap)
   self.contacts=contacts-self.contacts_at_start
  def start_clearance(self):
   latest=[]
@@ -188,6 +189,11 @@ def main():
   result['min_obstacle_distance_m']=n.min_obstacle_distance
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
+  if n.clearances:result['median_clearance_m']=round(sorted(n.clearances)[len(n.clearances)//2],3)
+  forward=sorted(abs(c[1]) for c in n.commands)
+  if forward:
+   result['command_speed_median_mps']=round(forward[len(forward)//2],2)
+   result['command_speed_max_mps']=round(forward[-1],2)
   global_samples=[]
   for sample in n.trace:
    if len(sample)>=10 and sample[8] is not None:
