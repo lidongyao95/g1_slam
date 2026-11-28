@@ -320,9 +320,6 @@ def main():
             [(p.pose.position.x,p.pose.position.y) for p in m.poses]),1)
         from std_msgs.msg import String
         node.create_subscription(String,'/g1/nav_status',lambda m:recorder.set_status(m.data),10)
-        from visualization_msgs.msg import MarkerArray
-        node.create_subscription(MarkerArray,'/g1/objects',lambda m:recorder.set_objects(
-            [(k.ns,k.pose.position.x,k.pose.position.y,k.scale.z) for k in m.markers]),10)
     viewer=None
     if not args.headless:
         import mujoco.viewer

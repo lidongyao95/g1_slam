@@ -47,6 +47,25 @@ def room():
     return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)}, route=route)
 
 
+def plaza():
+    """An open square, 18 m x 12 m, with four planters. People cross it in every direction."""
+    boxes = [Box(9, 0, 9, .1, WALL_HEIGHT), Box(9, 12, 9, .1, WALL_HEIGHT),
+             Box(0, 6, .1, 6, WALL_HEIGHT), Box(18, 6, .1, 6, WALL_HEIGHT)]
+    boxes += [Box(x, y, .5, .5, 1.0, 'furniture') for x in (5, 13) for y in (3.5, 8.5)]
+    route = [(1.5, 1.5), (16.5, 1.5), (16.5, 6), (1.5, 6), (1.5, 10.5), (16.5, 10.5),
+             (16.5, 6), (9, 6), (9, 1.5), (1.5, 1.5)]
+    # Ten people walking to and fro on their own lines, at different speeds and rhythms.
+    lines = [((1, 2.5), (17, 2.5), .9, 0), ((17, 4.6), (1, 4.6), .7, 2), ((1, 6.0), (17, 6.0), 1.1, 1),
+             ((17, 7.4), (1, 7.4), .8, 0), ((1, 9.6), (17, 9.6), 1.0, 3),
+             ((3, 1), (3, 11), .8, 1), ((7, 11), (7, 1), 1.0, 0), ((9.5, 1), (9.5, 11), .7, 2),
+             ((11, 11), (11, 1), .9, 0), ((15, 1), (15, 11), 1.1, 1)]
+    crowd = [Mover('person', [(*a, wait), (*b, wait)], speed=speed, loop=True, name=f'walker {i + 1}')
+             for i, (a, b, speed, wait) in enumerate(lines)]
+    return Scene('plaza', boxes, (0, 18, 0, 12), start=(1.5, 1.5, 0.),
+                 goals={'across': (16.5, 10.5), 'east': (16.5, 1.5), 'north': (1.5, 10.5)},
+                 obstacle=(9, 6), route=route, actors={'crowd': crowd, 'few': crowd[::3]})
+
+
 def wall(axis, at, start, end, gaps=(), height=WALL_HEIGHT, half_thickness=0.05):
     """A straight wall along `axis` ('x' or 'y') at coordinate `at`, with door gaps (from, to)."""
     pieces, cursor = [], start
@@ -234,6 +253,7 @@ def maze_complex(corridor=1.0, columns=6, rows=5, extra_openings=4, seed=7):
 SCENES = {
     'room': room,
     'office': office,
+    'plaza': plaza,
     'maze-loop': maze_loop,
     'maze-complex': maze_complex,
     'maze-huge': lambda: maze_complex(columns=15, rows=12, extra_openings=14, seed=11),

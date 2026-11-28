@@ -7,13 +7,19 @@
 //   3. walks towards a point a little way along that corrected route, sideways if need
 //      be (the G1 can), while turning to face along it,
 //   4. picks a speed from how sharply the route bends and how far the goal is, and
-//   5. refuses any command that would bring the body into an obstacle within a second.
+//   5. refuses any command that would bring the body into an obstacle within a second, and
+//   6. looks a few seconds ahead at the people who are walking (from /g1/objects): if it
+//      and one of them would be in the same place at the same time, it slows down to let
+//      them pass in front, stops, or steps aside, whichever keeps the most distance.
 //
 // A route that cuts a corner therefore still gets walked through the middle of the gap.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -30,6 +36,7 @@
 #include "tf2/utils.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
+#include "visualization_msgs/msg/marker_array.hpp"
 
 namespace g1_nav
 {
@@ -76,7 +83,12 @@ public:
     bend_slowdown_ = declare("bend_slowdown", 1.2);      // larger slows more for bends
     goal_deceleration_ = declare("goal_deceleration", 0.5);
     check_time_ = declare("check_time", 1.0);            // seconds of motion checked for collision
+    predict_time_ = declare("predict_time", 2.5);        // how far ahead walking people are followed (s); 0 = off
+    people_margin_ = declare("people_margin", 0.3);      // gap to keep from where a person will be (m)
     speed_limit_ = max_speed_;
+    people_subscription_ = node->create_subscription<visualization_msgs::msg::MarkerArray>(
+      "/g1/objects", 10,
+      [this](visualization_msgs::msg::MarkerArray::SharedPtr message) {onObjects(*message);});
     local_plan_ = node->create_publisher<nav_msgs::msg::Path>("local_plan", 1);
   }
 
@@ -179,6 +191,8 @@ public:
       vy *= scale;
     }
 
+    yieldToPeople(pose, x, y, yaw, wz, vx, vy);
+
     geometry_msgs::msg::TwistStamped command;
     command.header.stamp = clock_->now();
     command.header.frame_id = costmap_ros_->getBaseFrameID();
@@ -189,6 +203,124 @@ public:
   }
 
 private:
+  struct Person
+  {
+    std::vector<std::array<double, 3>> seen;   // time, x, y over the last second, in the map frame
+    double radius = 0.25;
+  };
+  struct Walker
+  {
+    double x, y, vx, vy, radius;
+  };
+
+  // Remember where each person was over the last second, to tell how fast they walk.
+  void onObjects(const visualization_msgs::msg::MarkerArray & message)
+  {
+    const double now = clock_->now().seconds();
+    std::lock_guard<std::mutex> lock(people_mutex_);
+    for (const auto & marker : message.markers) {
+      if (marker.ns != "person") {continue;}
+      Person & person = people_[marker.id];
+      person.radius = std::max(0.2, marker.scale.x / 2);
+      person.seen.push_back({now, marker.pose.position.x, marker.pose.position.y});
+      people_frame_ = marker.header.frame_id;
+    }
+    for (auto it = people_.begin(); it != people_.end(); ) {
+      auto & seen = it->second.seen;
+      while (!seen.empty() && now - seen.front()[0] > 1.0) {seen.erase(seen.begin());}
+      it = seen.empty() ? people_.erase(it) : std::next(it);
+    }
+  }
+
+  // The people who are walking, with their velocity, in the frame the controller works in.
+  std::vector<Walker> walkers(const std::string & frame)
+  {
+    std::vector<Walker> result;
+    std::lock_guard<std::mutex> lock(people_mutex_);
+    if (people_.empty()) {return result;}
+    geometry_msgs::msg::TransformStamped transform;
+    try {
+      transform = tf_->lookupTransform(frame, people_frame_, tf2::TimePointZero);
+    } catch (const tf2::TransformException &) {
+      return result;
+    }
+    const double tyaw = tf2::getYaw(transform.transform.rotation);
+    const double c = std::cos(tyaw), s = std::sin(tyaw);
+    const double now = clock_->now().seconds();
+    for (const auto & entry : people_) {
+      const auto & seen = entry.second.seen;
+      if (seen.size() < 3 || now - seen.back()[0] > 0.6) {continue;}
+      const double span = seen.back()[0] - seen.front()[0];
+      if (span < 0.4) {continue;}
+      const double mvx = (seen.back()[1] - seen.front()[1]) / span;
+      const double mvy = (seen.back()[2] - seen.front()[2]) / span;
+      // Someone standing shifts about a little; only a real walk counts. The costmap
+      // already keeps the robot off people who stand.
+      if (std::hypot(mvx, mvy) < 0.25) {continue;}
+      const double age = now - seen.back()[0];
+      const double mx = seen.back()[1] + mvx * age, my = seen.back()[2] + mvy * age;
+      result.push_back({
+          transform.transform.translation.x + c * mx - s * my,
+          transform.transform.translation.y + s * mx + c * my,
+          c * mvx - s * mvy, s * mvx + c * mvy, entry.second.radius});
+    }
+    return result;
+  }
+
+  // Smallest gap between the robot's body and any walker over the next `predict_time_`
+  // seconds, if the robot keeps this command and the walkers keep walking as they are.
+  double gapToWalkers(
+    double x, double y, double yaw, double vx, double vy, double wz,
+    const std::vector<Walker> & people, double body) const
+  {
+    double smallest = std::numeric_limits<double>::max();
+    const double dt = 0.1;
+    for (double t = 0; t <= predict_time_ + 1e-9; t += dt) {
+      for (const auto & person : people) {
+        const double px = person.x + person.vx * t, py = person.y + person.vy * t;
+        smallest = std::min(smallest, std::hypot(px - x, py - y) - person.radius - body);
+      }
+      yaw += wz * dt;
+      x += (std::cos(yaw) * vx - std::sin(yaw) * vy) * dt;
+      y += (std::sin(yaw) * vx + std::cos(yaw) * vy) * dt;
+    }
+    return smallest;
+  }
+
+  // Change the command so that the robot and a walking person are not in the same place
+  // at the same time. Tried in this order: carry on, slow down, stop, step to one side or
+  // back. The first that keeps `people_margin_` is taken; if none does, the one that
+  // keeps the most. Options that run into a wall are left out.
+  void yieldToPeople(
+    const geometry_msgs::msg::PoseStamped & pose, double x, double y, double yaw, double wz,
+    double & vx, double & vy)
+  {
+    if (predict_time_ <= 0) {return;}
+    const std::vector<Walker> people = walkers(pose.header.frame_id);
+    if (people.empty()) {return;}
+    const double body = costmap_ros_->getLayeredCostmap()->getInscribedRadius();
+    const double options[][2] = {
+      {vx, vy}, {0.6 * vx, 0.6 * vy}, {0.3 * vx, 0.3 * vy}, {0, 0},
+      {0, 0.3}, {0, -0.3}, {-0.25, 0}, {-0.2, 0.25}, {-0.2, -0.25}};
+    int chosen = 0;
+    double most = -std::numeric_limits<double>::max();
+    for (int i = 0; i < 9; ++i) {
+      const double ovx = options[i][0], ovy = options[i][1];
+      if (i > 3 && collides(x, y, yaw, ovx, ovy, wz)) {continue;}
+      const double gap = gapToWalkers(x, y, yaw, ovx, ovy, wz, people, body);
+      if (gap >= people_margin_) {
+        chosen = i;
+        break;
+      }
+      if (gap > most) {
+        most = gap;
+        chosen = i;
+      }
+    }
+    vx = options[chosen][0];
+    vy = options[chosen][1];
+  }
+
   unsigned char cost(double wx, double wy) const
   {
     unsigned int mx, my;
@@ -329,6 +461,11 @@ private:
   double acceleration_ = 0.8, lookahead_ = 0.6, horizon_ = 2.0, shift_range_ = 0.4, turn_gain_ = 2.0;
   double bend_slowdown_ = 1.2, goal_deceleration_ = 0.5, check_time_ = 1.0;
   double speed_limit_ = 0.8, remaining_ = 0, goal_yaw_ = 0;
+  double predict_time_ = 2.5, people_margin_ = 0.3;
+  rclcpp::Subscription<visualization_msgs::msg::MarkerArray>::SharedPtr people_subscription_;
+  std::map<int, Person> people_;
+  std::string people_frame_ = "map";
+  std::mutex people_mutex_;
   int blocked_cycles_ = 0;
 };
 

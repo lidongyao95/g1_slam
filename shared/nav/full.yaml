@@ -38,6 +38,8 @@ controller_server:
       bend_slowdown: 0.6      # speed = max_speed / (1 + this * bend in rad); 1.2 was 4 s slower, 0.3 came closer
       goal_deceleration: 0.5
       check_time: 1.0         # seconds of motion checked for collision
+      predict_time: 2.5       # walking people are followed this far ahead (s); 0 turns it off
+      people_margin: 0.3      # gap to keep from where a walking person will be (m)
 
 local_costmap:
   local_costmap:

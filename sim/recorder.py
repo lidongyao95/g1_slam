@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Make a video of a simulation run: a chase view of the robot with a top-down inset,
 the planned path in green and the walked path in blue. What was there when the map was
-made is grey or tan; what appeared afterwards is red; people are blue. A label over an
-object says what the lidar detector takes it for. The line at the bottom says what the
-robot is doing.
+made is grey or tan; what appeared afterwards is red; people are blue. The line at the
+bottom says what the robot is doing.
 
 While the simulation runs, only its state is written down, 30 times a second; that
 costs next to nothing. The pictures are drawn afterwards from that record:
@@ -46,7 +45,6 @@ class Recorder:
         self.plan_times, self.plan_sizes, self.plan_points = [], [], []
         self.pending_plan = None
         self.status_times, self.status_texts = [], []
-        self.object_times, self.object_sizes, self.object_kinds, self.object_places = [], [], [], []
         self.now = 0.
 
     def set_status(self, text):
@@ -54,15 +52,6 @@ class Recorder:
         if not self.status_texts or self.status_texts[-1] != text:
             self.status_times.append(self.now)
             self.status_texts.append(text)
-
-    def set_objects(self, objects):
-        """What the detector reports (/g1/objects): (kind, x, y, height) in the map frame."""
-        c, s = math.cos(self.origin['yaw']), math.sin(self.origin['yaw'])
-        self.object_times.append(self.now)
-        self.object_sizes.append(len(objects))
-        for kind, x, y, height in objects:
-            self.object_kinds.append(kind)
-            self.object_places.append((self.origin['x'] + c * x - s * y, self.origin['y'] + s * x + c * y, height))
 
     def set_plan(self, points):
         """The planner's latest route, given in the map frame; kept in the scene's own frame."""
@@ -92,9 +81,6 @@ class Recorder:
             plan_time=np.array(self.plan_times), plan_size=np.array(self.plan_sizes, dtype=int),
             plan_points=np.array(self.plan_points, dtype=float).reshape(-1, 2),
             status_time=np.array(self.status_times), status_text=np.array(self.status_texts, dtype=str),
-            object_time=np.array(self.object_times), object_size=np.array(self.object_sizes, dtype=int),
-            object_kind=np.array(self.object_kinds, dtype=str),
-            object_place=np.array(self.object_places, dtype=float).reshape(-1, 3),
             **self.header)
 
 
@@ -111,8 +97,7 @@ def draw(scene, points, colour, radius):
         scene.ngeom += 1
 
 
-LEGEND = [((255, 235, 60), '黄色标签：雷达识别的类别', 'label: what the lidar takes it for'),
-          ((200, 208, 224), '地图里有的墙和家具', 'on the map'),
+LEGEND = [((200, 208, 224), '地图里有的墙和家具', 'on the map'),
           ((230, 64, 30), '建图之后才出现的东西', 'appeared after mapping'),
           ((51, 140, 255), '人', 'person'),
           ((25, 230, 50), '规划的路线', 'planned route'),
@@ -127,26 +112,6 @@ STATUS = {'walking to the goal': '正在走向目标',
           'giving up: the way is blocked and there is no other route': '放弃：路被挡住，没有别的路线',
           'no route; clearing the map of old obstacles and trying again': '没有路线，清掉旧障碍后重试',
           'too close to an obstacle; stepped away': '离障碍太近，已退开'}
-
-
-KINDS = {'person': ('人', 'person'), 'box': ('箱子', 'box'), 'table': ('圆桌', 'table'),
-         'panel': ('挡板', 'panel'), 'unknown': ('未知', 'unknown')}
-
-
-def to_pixel(scene, point, width, height):
-    """Where a point in the world appears in the picture just rendered, or None if behind the camera."""
-    left, right = scene.camera[0], scene.camera[1]
-    position = (np.array(left.pos) + np.array(right.pos)) / 2
-    forward, up = np.array(left.forward), np.array(left.up)
-    across = np.cross(forward, up)
-    offset = np.asarray(point) - position
-    depth = offset @ forward
-    if depth <= 0.05:
-        return None
-    half = left.frustum_top / left.frustum_near * depth       # half the height of the view at that depth
-    x = width / 2 * (1 + (offset @ across) / (half * width / height))
-    y = height / 2 * (1 - (offset @ up) / half)
-    return (float(x), float(y)) if 0 <= x < width and 0 <= y < height else None
 
 
 class Captions:
@@ -166,18 +131,12 @@ class Captions:
         except (OSError, ValueError):
             self.font = ImageFont.load_default()
 
-    def write(self, frame, status, labels=()):
-        """`labels` are (x, y, kind) in pixels: what the detector calls the object drawn there."""
+    def write(self, frame, status):
         if self.font is None:
             return frame
         from PIL import Image, ImageDraw
         image = Image.fromarray(frame)
         pen = ImageDraw.Draw(image, 'RGBA')
-        for x, y, kind in labels:
-            text = KINDS.get(kind, (kind, kind))[0 if self.chinese else 1]
-            box = pen.textbbox((x, y), text, font=self.font, anchor='mb')
-            pen.rectangle([box[0] - 5, box[1] - 3, box[2] + 5, box[3] + 3], fill=(255, 235, 60, 230))
-            pen.text((x, y), text, font=self.font, fill=(0, 0, 0, 255), anchor='mb')
         top = HEIGHT - 30 * len(LEGEND) - 62
         pen.rectangle([10, top - 8, 350, top + 30 * len(LEGEND)], fill=(0, 0, 0, 120))
         for row, (colour, chinese, english) in enumerate(LEGEND):
@@ -223,9 +182,6 @@ def render(directory):
     trail, plan, next_plan = [], [], 0
     captions, status, next_status = Captions(), '', 0
     status_times = record['status_time'] if 'status_time' in record else []
-    object_times = record['object_time'] if 'object_time' in record else []
-    object_ends = np.cumsum(record['object_size']) if len(object_times) else []
-    seen, seen_at, next_objects = [], -1., 0
     for index, moment in enumerate(record['time']):
         data.qpos[:] = record['qpos'][index]
         data.mocap_pos[:] = record['mocap_pos'][index]
@@ -237,30 +193,18 @@ def render(directory):
         while next_status < len(status_times) and status_times[next_status] <= moment:
             status = f"{moment - record['time'][0]:5.1f} s   {record['status_text'][next_status]}"
             next_status += 1
-        while next_objects < len(object_times) and object_times[next_objects] <= moment:
-            first = object_ends[next_objects] - record['object_size'][next_objects]
-            seen = list(zip(record['object_kind'][first:object_ends[next_objects]],
-                            record['object_place'][first:object_ends[next_objects]]))
-            seen_at = moment
-            next_objects += 1
-        if moment - seen_at > 1.:
-            seen = []            # the detector has gone quiet
         position = data.xpos[robot]
         if not trail or np.hypot(position[0] - trail[-1][0], position[1] - trail[-1][1]) > .1:
             trail.append((float(position[0]), float(position[1])))
-        pictures, labels = [], []
-        for renderer, camera, width, corner in ((main, chase, 1., (0, 0)), (top, above, 2.5, (WIDTH - INSET[0] - 10, 10))):
+        pictures = []
+        for renderer, camera, width in ((main, chase, 1.), (top, above, 2.5)):
             renderer.update_scene(data, camera)
-            for kind, (x, y, tall) in seen:
-                pixel = to_pixel(renderer.scene, (x, y, tall + .15), renderer.width, renderer.height)
-                if pixel:
-                    labels.append((corner[0] + pixel[0], corner[1] + pixel[1], kind))
             draw(renderer.scene, plan, (.1, .9, .2, 1.), .02 * width)
             draw(renderer.scene, trail[-600:], (.15, .45, 1., 1.), .03 * width)
             pictures.append(renderer.render())
         frame = pictures[0].copy()
         frame[10:10 + INSET[1], WIDTH - INSET[0] - 10:WIDTH - 10] = pictures[1]
-        frame = captions.write(frame, status, labels)
+        frame = captions.write(frame, status)
         if video:
             video.stdin.write(frame.tobytes())
         if index % (FPS * 5) == 0:
