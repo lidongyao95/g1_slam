@@ -9,6 +9,7 @@
 // They take the ROS node and the TF buffer from the blackboard, as Nav2's own nodes do.
 // Built and tested on ROS 2 Humble only.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -253,9 +254,12 @@ private:
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr publisher_;
 };
 
-// If something is closer than `trigger` metres to the robot's body, walk straight away from
-// it until the gap is `clear` metres or `timeout` seconds pass. FAILURE when nothing is that
-// close, so a fallback can try something else.
+// If something is closer than `trigger` metres to the robot's body, walk away from it.
+// The direction is the sum of the pushes from everything nearby, so next to one wall the
+// robot steps straight away from it and between two it moves towards the middle. It stops
+// when the gap reaches `clear`, or stops growing (there may be no more room to gain), or
+// after `timeout` seconds. FAILURE when nothing is that close or there is nowhere to go,
+// so a fallback can try something else.
 class StepAwayFromObstacle : public BT::StatefulActionNode
 {
 public:
@@ -274,7 +278,7 @@ public:
       BT::InputPort<double>("trigger", 0.10, "Step away when the gap to the body is below this (m)"),
       BT::InputPort<double>("clear", 0.20, "Stop once the gap has grown to this (m)"),
       BT::InputPort<double>("speed", 0.2, "Walking speed while stepping away (m/s)"),
-      BT::InputPort<double>("body_half_width", 0.32, "Half the width the walking robot covers (m)"),
+      BT::InputPort<double>("body_half_width", 0.32, "How far the walking body reaches from its centre (m)"),
       BT::InputPort<double>("timeout", 4.0, "Give up after this long (s)"),
     };
   }
@@ -287,11 +291,12 @@ public:
     getInput("body_half_width", half_width_);
     getInput("timeout", timeout_);
     listener_.spin();
-    double gap = 0, bearing = 0;
-    if (!nearest(gap, bearing) || gap >= trigger_) {
+    double gap = 0, push_x = 0, push_y = 0;
+    if (!surroundings(gap, push_x, push_y) || gap >= trigger_ || std::hypot(push_x, push_y) < 0.2) {
       return BT::NodeStatus::FAILURE;
     }
-    started_ = listener_.node_->now();
+    started_ = improved_ = listener_.node_->now();
+    first_gap_ = best_gap_ = gap;
     RCLCPP_INFO(listener_.node_->get_logger(), "G1: %.2f m from an obstacle, stepping away", gap);
     return BT::NodeStatus::RUNNING;
   }
@@ -299,17 +304,25 @@ public:
   BT::NodeStatus onRunning() override
   {
     listener_.spin();
-    double gap = 0, bearing = 0;
-    const bool known = nearest(gap, bearing);
-    const bool late = (listener_.node_->now() - started_).seconds() > timeout_;
-    if (!known || gap >= clear_ || late) {
-      publisher_->publish(geometry_msgs::msg::Twist());
-      return known && gap >= clear_ ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+    double gap = 0, push_x = 0, push_y = 0;
+    const bool known = surroundings(gap, push_x, push_y);
+    const rclcpp::Time now = listener_.node_->now();
+    if (known && gap > best_gap_ + 0.01) {
+      best_gap_ = gap;
+      improved_ = now;
     }
-    // `bearing` points at the obstacle in the robot's frame; walk the opposite way.
+    const double size = std::hypot(push_x, push_y);
+    const bool done = !known || gap >= clear_ || size < 0.2 ||
+      (now - improved_).seconds() > 0.8 || (now - started_).seconds() > timeout_;
+    if (done) {
+      publisher_->publish(geometry_msgs::msg::Twist());
+      // Worth it if the gap is now comfortable or at least two centimetres wider.
+      return known && (gap >= clear_ || best_gap_ >= first_gap_ + 0.02) ?
+             BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+    }
     geometry_msgs::msg::Twist command;
-    command.linear.x = -speed_ * std::cos(bearing);
-    command.linear.y = -speed_ * std::sin(bearing);
+    command.linear.x = speed_ * push_x / size;
+    command.linear.y = speed_ * push_y / size;
     publisher_->publish(command);
     return BT::NodeStatus::RUNNING;
   }
@@ -320,30 +333,45 @@ public:
   }
 
 private:
-  // Gap between the body and the nearest occupied cell of the local costmap, and the
-  // direction to that cell in the robot's frame.
-  bool nearest(double & gap, double & bearing)
+  // Gap between the body and the nearest occupied cell of the local costmap, and the sum of
+  // the pushes away from everything within reach, in the robot's frame. Each of sixteen
+  // directions contributes one push from its nearest cell: full strength when touching,
+  // none at `clear`.
+  bool surroundings(double & gap, double & push_x, double & push_y)
   {
     if (!grid_) {return false;}
     double x = 0, y = 0, yaw = 0;
     if (!robot_pose(config(), grid_->header.frame_id, x, y, yaw)) {return false;}
     const auto & info = grid_->info;
-    double best = std::numeric_limits<double>::max(), best_x = 0, best_y = 0;
+    const int sectors = 16;
+    std::array<double, 16> nearest;
+    std::array<double, 16> bearing;
+    nearest.fill(std::numeric_limits<double>::max());
+    bearing.fill(0.0);
+    const double reach = half_width_ + clear_ + 0.1;
     for (unsigned int row = 0; row < info.height; ++row) {
       for (unsigned int column = 0; column < info.width; ++column) {
         if (grid_->data[row * info.width + column] < 100) {continue;}
         const double cx = info.origin.position.x + (column + 0.5) * info.resolution;
         const double cy = info.origin.position.y + (row + 0.5) * info.resolution;
         const double d = std::hypot(cx - x, cy - y);
-        if (d < best) {best = d; best_x = cx; best_y = cy;}
+        if (d > reach) {continue;}
+        double angle = std::atan2(cy - y, cx - x) - yaw;
+        angle = std::fmod(std::fmod(angle, 2 * M_PI) + 2 * M_PI, 2 * M_PI);
+        const int sector = std::min(sectors - 1, static_cast<int>(angle / (2 * M_PI / sectors)));
+        if (d < nearest[sector]) {nearest[sector] = d; bearing[sector] = angle;}
       }
     }
-    if (best == std::numeric_limits<double>::max()) {
-      gap = std::numeric_limits<double>::max();
-      return true;
+    gap = std::numeric_limits<double>::max();
+    push_x = push_y = 0;
+    for (int sector = 0; sector < sectors; ++sector) {
+      if (nearest[sector] == std::numeric_limits<double>::max()) {continue;}
+      const double sector_gap = nearest[sector] - half_width_;
+      gap = std::min(gap, sector_gap);
+      const double weight = std::clamp((clear_ - sector_gap) / clear_, 0.0, 1.0);
+      push_x -= weight * std::cos(bearing[sector]);
+      push_y -= weight * std::sin(bearing[sector]);
     }
-    gap = best - half_width_;
-    bearing = std::atan2(best_y - y, best_x - x) - yaw;
     return true;
   }
 
@@ -351,7 +379,8 @@ private:
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr subscription_;
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr publisher_;
   nav_msgs::msg::OccupancyGrid::SharedPtr grid_;
-  rclcpp::Time started_;
+  rclcpp::Time started_, improved_;
+  double first_gap_ = 0, best_gap_ = 0;
   double trigger_ = 0.10, clear_ = 0.20, speed_ = 0.2, half_width_ = 0.32, timeout_ = 4.0;
 };
 

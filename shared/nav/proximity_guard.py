@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Keep the robot off walls: a reflex between the controller and the legs.
 
-Every velocity command passes through this node. When the body is close to
-something in the local costmap it
+Every velocity command passes through this node. For each obstacle that is
+close to the body in the local costmap it
 
-  - takes away the part of the command that heads for the obstacle,
-  - adds a small velocity straight away from it (the robot can step sideways),
-  - turns more slowly, because turning swings the shoulders outwards.
+  - takes away the part of the command that heads for that obstacle, and
+  - adds a small velocity straight away from it (the robot can step sideways).
 
-With obstacles on both sides, as in a narrow corridor, the pushes cancel and
-the robot is only slowed. It never turns on the spot or backs up blindly: the
-push is always away from what is nearest.
+The pushes from all nearby obstacles are added as vectors. One wall pushes the
+robot straight away from itself. Walls on opposite sides push against each
+other, so in a narrow place the robot is steered to the middle without the
+node knowing anything about corridors. Turning is left alone: measured while
+walking, the body reaches about the same distance in every direction, so
+turning does not bring any part of it closer to a wall.
 
 It also notices when the robot is told to move but does not, which is how a
 robot without bumpers finds out it is leaning on something, and backs off the
@@ -39,7 +41,6 @@ class ProximityGuard(Node):
         self.safe_gap = declare('safe_gap', 0.15)            # start reacting below this gap (m)
         self.stop_gap = declare('stop_gap', 0.05)            # no approach at all below this gap (m)
         self.push_speed = declare('push_speed', 0.2)         # largest speed added to step away (m/s)
-        self.turn_limit = declare('turn_limit', 0.3)         # share of the turn rate kept at stop_gap
         self.stuck_seconds = declare('stuck_seconds', 1.0)   # commanded but not moving for this long = stuck
         self.retreat_seconds = declare('retreat_seconds', 1.0)
         self.base_frame = declare('robot_base_frame', 'base_footprint')
@@ -121,7 +122,6 @@ class ProximityGuard(Node):
                     scale = self.push_speed * min(1., size) / size
                     vx += push_x * scale
                     vy += push_y * scale
-                wz *= 1. - (1. - self.turn_limit) * strongest
                 note = 'keeping off an obstacle'
         # Told to move but standing still: the body is against something. Back off the way it came.
         asked = math.hypot(command.linear.x, command.linear.y)

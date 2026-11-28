@@ -166,6 +166,5 @@ proximity_guard:
     safe_gap: 0.15        # start reacting
     stop_gap: 0.05        # no motion towards the obstacle at all
     push_speed: 0.2       # largest speed added to step away
-    turn_limit: 0.3       # share of the turn rate kept when at stop_gap
     stuck_seconds: 1.0    # commanded but not moving for this long counts as leaning on something
     retreat_seconds: 1.0

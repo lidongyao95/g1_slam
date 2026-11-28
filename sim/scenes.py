@@ -227,11 +227,8 @@ SCENES = {
     'room': room,
     'office': office,
     'maze-loop': maze_loop,
-    'maze-loop-80': lambda: maze_loop(corridor=0.8),
     'maze-complex': maze_complex,
-    'maze-complex-80': lambda: maze_complex(corridor=0.8),
     'maze-huge': lambda: maze_complex(columns=15, rows=12, extra_openings=14, seed=11),
-    'maze-huge-80': lambda: maze_complex(corridor=0.8, columns=15, rows=12, extra_openings=14, seed=11),
 }
 
 
