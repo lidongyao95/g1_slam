@@ -7,7 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors= detector=
+goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors= detector= truth_objects=
 
 usage() {
     cat <<EOF
@@ -31,6 +31,7 @@ nav 的其他参数：
   --actors 名称          场景里加入按脚本站立或走动的人和箱子（office 场景：door、door-forever、
                          box-door、passage、corridor），发出目标时开始行动
   --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
+  --truth-objects        不用雷达识别，由仿真器直接给出 6 米内人和物体的类别与位置（对照用）
   --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
@@ -57,6 +58,7 @@ parse_options() {
             --gantry) gantry=true; shift ;;
             --lite) lite=true; shift ;;
             --detector) detector=true; shift ;;
+            --truth-objects) truth_objects=true; shift ;;
             --actors) need_args 2 "$#" "$1"; actors=$2; shift 2 ;;
             --rate) need_args 2 "$#" "$1"; is_number "$2" || usage_error "--rate 需要数字"; rate=$2; shift 2 ;;
             --scene) need_args 2 "$#" "$1"; scene=$2; shift 2 ;;
@@ -138,6 +140,7 @@ start_robot() {
     if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames"); fi
     if [[ -n "$gantry" ]]; then sim_args+=(--gantry); fi
     if [[ -n "$actors" ]]; then sim_args+=(--actors "$actors" --map-dir "$map_dir"); fi
+    if [[ -n "$truth_objects" ]]; then sim_args+=(--truth-objects); fi
     start_bg mujoco "$sim/start.sh" simulator "${sim_args[@]}"
     wait_ready clock --seconds 25
     [[ -z "$gantry" ]] || return 0      # the gantry carries the robot; no walking controller

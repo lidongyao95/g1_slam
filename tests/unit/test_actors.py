@@ -28,7 +28,7 @@ class GivingWay(unittest.TestCase):
 
     def test_stops_short_of_a_robot_in_the_way(self):
         reached = walk((2., 0.))
-        self.assertLess(reached, 2. - 0.8)
+        self.assertLess(reached, 2. - 0.6)
         self.assertGreater(reached, 0.8)
 
     def test_goes_on_when_the_robot_is_behind(self):

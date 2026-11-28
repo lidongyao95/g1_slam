@@ -79,6 +79,8 @@ class WalkingSim(Sensors):
         self.create_service(Trigger,'/g1/gantry_start',self.start_gantry)
         self.create_service(Trigger,'/g1/actors_start',self.start_actors)
         self.objects_pub=self.create_publisher(MarkerArray,'/g1_sim/objects',10)
+        self.seen_pub=self.create_publisher(MarkerArray,'/g1/objects',10)
+        self.truth_objects=False
         self.mover_ids=[int(self.model.body(f'mover_{i}').mocapid[0]) for i in range(len(cast.movers))] if cast else []
         self.gantry_pub=self.create_publisher(Bool,'/g1/gantry_done',10)
         self.create_service(Trigger,'/g1/reset',self.reset)
@@ -245,8 +247,15 @@ class WalkingSim(Sensors):
             released=Bool();released.data=not bool(self.data.eq_active[0]);self.released_pub.publish(released)
             self.gantry_pub.publish(Bool(data=self.gantry_done))
             if self.cast:
-                self.objects_pub.publish(self.cast.markers(
-                    self.data.time,rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()))
+                everyone=self.cast.markers(
+                    self.data.time,rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg())
+                self.objects_pub.publish(everyone)
+                if self.truth_objects:
+                    here=self.data.xpos[self.base][:2]
+                    near=MarkerArray()
+                    near.markers=[m for m,(x,y) in zip(everyone.markers,self.cast.positions(self.data.time))
+                                  if np.hypot(x-here[0],y-here[1])<6.]
+                    self.seen_pub.publish(near)
             obstacle=Bool();obstacle.data=self.obstacle_active;self.obstacle_pub.publish(obstacle)
             pose=PoseStamped()
             pose.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
@@ -264,6 +273,8 @@ def main():
     p.add_argument('--scene',default='room',choices=list(scenes.SCENES))
     p.add_argument('--record',help='Directory for a video and stills of the run')
     p.add_argument('--actors',help='Name of a cast of people and boxes defined by the scene')
+    p.add_argument('--truth-objects',action='store_true',
+                   help='Report the true class and place of everything within 6 m on /g1/objects, in place of the lidar detector')
     p.add_argument('--map-dir',help='Map in use, so objects are reported in its frame')
     p.add_argument('--gantry',action='store_true',help='Carry the robot along the scene route for mapping instead of walking')
     p.add_argument('--start-x',type=float);p.add_argument('--start-y',type=float)
@@ -316,6 +327,7 @@ def main():
                     args.fixed_obstacle,args.moving_to,args.moving_speed,
                     show_moving=args.moving_obstacle, show_fixed=args.fixed_obstacles is not None,
                     gantry_route=gantry.Route(scene.route) if args.gantry else None,cast=cast)
+    node.truth_objects=args.truth_objects
     recorder=None
     if args.record:
         from recorder import Recorder

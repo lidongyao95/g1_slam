@@ -63,7 +63,13 @@ def plaza():
              for i, (a, b, speed, wait) in enumerate(lines)]
     return Scene('plaza', boxes, (0, 18, 0, 12), start=(1.5, 1.5, 0.),
                  goals={'across': (16.5, 10.5), 'east': (16.5, 1.5), 'north': (1.5, 10.5)},
-                 obstacle=(9, 6), route=route, actors={'crowd': crowd, 'few': crowd[::3]})
+                 obstacle=(9, 6), route=route, actors={
+                     'crowd': crowd, 'few': crowd[::3],
+                     # Three people who do not look where they are going cross the robot's way
+                     # to the far corner. Nobody stops for the robot here.
+                     'crossers': [Mover('person', [(x, 1., wait), (x, 11., wait)], speed=speed, loop=True,
+                                        name=f'crosser {i + 1}', gives_way=False)
+                                  for i, (x, speed, wait) in enumerate([(6, .8, 0), (9, 1.0, 1), (12, .9, 2)])]})
 
 
 def wall(axis, at, start, end, gaps=(), height=WALL_HEIGHT, half_thickness=0.05):

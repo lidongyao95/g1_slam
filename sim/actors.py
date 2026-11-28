@@ -4,7 +4,8 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 import scene_map
 
-GIVE_WAY = 0.9   # a walking person stops when the robot is this close in front of them (m, centre to centre)
+GIVE_WAY = 0.65  # a walking person stops when the robot is this close in front of them (m, centre to
+                 # centre): about 10 cm between the bodies, the last moment before touching
 SWAY = 0.05      # how far a standing person shifts to each side (m)
 COLOURS = {'person': (0.2, 0.55, 1.0), 'box': (0.85, 0.45, 0.1), 'panel': (0.93, 0.72, 0.3), 'table': (0.5, 0.35, 0.2)}
 
@@ -30,7 +31,7 @@ class Cast:
         step = 0. if self.last is None else now - self.last
         self.last = now
         for index, mover in enumerate(self.movers):
-            if mover.kind != 'person':
+            if mover.kind != 'person' or not mover.gives_way:
                 continue
             elapsed = now - self.started - self.delays[index]
             x, y = mover.position(elapsed)
