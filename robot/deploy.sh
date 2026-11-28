@@ -3,13 +3,16 @@
 set -euo pipefail
 case "${1:-check}" in
   -h|--help)
-    echo "用法：./g1_slam robot deploy [check|sync|build]"
-    echo '在开发机通过有线 SSH 核对 PC2 身份并查询当次无线 IP；检查进程/服务、部署依赖/产物及反向源码差异；只读，不启动机器人程序。'
-    echo 'sync：以本地源码覆盖 PC2，并删除同步范围内远端多余文件；保留排除的构建产物与数据。'
-    echo 'build：构建已同步的 PC2 ARM64/Foxy 源码，后台记录日志并实时跟踪，成功后运行 robot 自检。'
+    echo "用法：./g1_slam robot deploy [all|check|sync|build]"
+    echo 'all：  一步完成 sync 和 build。'
+    echo 'check：只读检查 PC2 的系统、依赖、正在运行的程序，以及两边代码的差异。'
+    echo 'sync： 把本机代码传到 PC2，以本机为准；PC2 上的编译结果和数据不受影响。'
+    echo 'build：在 PC2 上编译并检查环境。'
+    echo 'PC2 的地址和工作目录在 robot/config/pc2.conf。'
     exit 0 ;;
+  all) "$0" sync && exec "$0" build ;;
   check|sync|build) ;;
-  *) echo '错误：当前支持 check、sync、build；使用 --help 查看用法。' >&2; exit 2 ;;
+  *) echo '错误：支持 all、check、sync、build；用 --help 查看用法。' >&2; exit 2 ;;
 esac
 action=${1:-check}
 [[ $# -le 1 ]] || { echo '错误：参数过多。' >&2; exit 2; }

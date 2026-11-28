@@ -24,7 +24,8 @@ usage() {
   ./g1_slam robot fsm get|set N  查询或切换运控模式
 
 真机部署（在开发电脑上运行，用网线连接 PC2）
-  ./g1_slam robot deploy check|sync|build
+  ./g1_slam robot deploy all     把代码传到 PC2 并编译
+  ./g1_slam robot deploy check   只检查，不改动
 
 每条命令加 --help 查看参数。
 EOF

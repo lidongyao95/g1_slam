@@ -69,15 +69,15 @@ ssh unitree@192.168.123.164
 
 ### 2. 传代码并编译
 
-在你的电脑上，仓库根目录里依次运行：
+在你的电脑上，仓库根目录里运行：
 
 ```bash
-./g1_slam robot deploy check    # 检查 PC2 的系统、依赖和正在运行的程序
-./g1_slam robot deploy sync     # 把代码传到 PC2
-./g1_slam robot deploy build    # 在 PC2 上编译，约 15 分钟
+./g1_slam robot deploy all
 ```
 
-`sync` 以你电脑上的代码为准，PC2 上的地图和录制数据不受影响。`build` 结束时会自动检查环境，显示“PC2 环境检查通过”就完成了。
+它把代码传到 PC2 并在上面编译，约 15 分钟，结束时显示“PC2 环境检查通过”就完成了。传输以你电脑上的代码为准，PC2 上的地图和录制数据不受影响。
+
+想先看看 PC2 的状态而不做任何改动，用 `./g1_slam robot deploy check`。
 
 代码传到 PC2 的 `~/ldy/g1_slam`，地图和日志在旁边的 `~/ldy/g1_real_data`。想换地址或把 `ldy` 换成别的文件夹，改 `robot/config/pc2.conf`：
 
