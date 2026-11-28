@@ -68,7 +68,7 @@ class ArchitectureTests(unittest.TestCase):
         self.addCleanup(files.stop)
         self.run = patch.object(self.module.subprocess, 'run').start()
         self.addCleanup(patch.stopall)
-        self.context = dict(repo=str(ROOT), mode='plan', use_sim_time='false',
+        self.context = dict(repo=str(ROOT), mode='plan', use_sim_time='false', ground_z='0.0',
             map_yaml='/field/map.yaml', params_file=str(ROOT / 'shared/nav/params.yaml'),
             robot_frame='body', rviz='false', profile='', extra_params='', corridor_width='')
 
