@@ -12,7 +12,7 @@ from std_srvs.srv import Trigger, SetBool
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
 from nav_msgs.msg import Path as PlanMsg
-from std_msgs.msg import Bool, Float32MultiArray
+from std_msgs.msg import Bool, Float32, Float32MultiArray
 from sensors import Sensors, generate, ROOT, OUT
 import scenes
 import gantry
@@ -276,11 +276,21 @@ def main():
         viewer=mujoco.viewer.launch_passive(node.model,node.data);viewer.cam.distance=9
         viewer.cam.lookat[:]=[(scene.floor[0]+scene.floor[1])/2,(scene.floor[2]+scene.floor[3])/2,1]
     start=time.monotonic();next_view=start
+    # Share of real time the simulation keeps up with, reported once a second. The walking
+    # controller runs on the wall clock, so results from a lagging simulation are not valid.
+    pace_pub=node.create_publisher(Float32,'/g1_sim/realtime_ratio',10)
+    pace_wall,pace_sim=start,node.data.time
     try:
         while rclpy.ok() and (viewer is None or viewer.is_running()):
             node.step();rclpy.spin_once(node,timeout_sec=0.)
             if recorder:recorder.step(node.data,node.data.site_xpos[node.imu_site])
-            if node.reset_wall:start=time.monotonic()-node.data.time;node.reset_wall=False
+            now=time.monotonic()
+            if now-pace_wall>=1.:
+                pace_pub.publish(Float32(data=float((node.data.time-pace_sim)/(now-pace_wall))))
+                pace_wall,pace_sim=now,node.data.time
+            if node.reset_wall:
+                start=time.monotonic()-node.data.time;node.reset_wall=False
+                pace_wall,pace_sim=time.monotonic(),node.data.time
             if viewer and time.monotonic()>=next_view:viewer.sync();next_view=time.monotonic()+1/30
             time.sleep(max(0.,start+node.data.time-time.monotonic()))
     except KeyboardInterrupt:pass

@@ -33,6 +33,7 @@ nav 的其他参数：
   --obstacle-after N     发出目标 N 秒后放入障碍
   --obstacle-clear-after N  放入障碍 N 秒后移走
   --cancel-after N       N 秒后取消目标
+  --timeout N            等目标完成的最长时间，默认 45 秒
 EOF
 }
 
@@ -65,7 +66,7 @@ parse_options() {
             --moving-obstacle) obstacle=(--moving-obstacle); shift ;;
             --profile) need_args 2 "$#" "$1"; profile=$2; shift 2 ;;
             --params) need_args 2 "$#" "$1"; extra_params=$(absolute "$2"); check_file "$extra_params"; shift 2 ;;
-            --obstacle-after|--cancel-after|--obstacle-clear-after)
+            --obstacle-after|--cancel-after|--obstacle-clear-after|--timeout)
                 need_args 2 "$#" "$1"
                 is_number "$2" || usage_error "$1 需要秒数"
                 if [[ "$1" == --obstacle-after ]]; then injected=true; fi

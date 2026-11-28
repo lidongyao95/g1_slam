@@ -47,6 +47,8 @@ class Probe(Node):
   self.create_subscription(RosPath,'/plan',self.on_plan,10)
   self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[]
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
+  self.pace=[]
+  self.create_subscription(Float32,'/g1_sim/realtime_ratio',lambda m:self.pace.append(m.data),10)
  def on_clearance(self,m):
   gap,contacts=m.data[0],int(m.data[1])
   if self.contacts_at_start is None:return
@@ -140,7 +142,7 @@ def main():
   g.pose.pose.position.x=args.x;g.pose.pose.position.y=args.y
   g.pose.pose.orientation.z=math.sin(args.yaw/2);g.pose.pose.orientation.w=math.cos(args.yaw/2)
   n.start_clearance()
-  sent=n.action.send_goal_async(g);started=len(n.trace)
+  sent=n.action.send_goal_async(g);started=len(n.trace);n.pace=[]
   assert n.spin_until(lambda:sent.done(),5),'goal send timeout'
   handle=sent.result();assert handle.accepted,'goal rejected'
   res=handle.get_result_async()
@@ -189,6 +191,7 @@ def main():
   result['min_obstacle_distance_m']=n.min_obstacle_distance
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
+  if n.pace:result['realtime_ratio_min']=round(min(n.pace),2)
   if n.clearances:result['median_clearance_m']=round(sorted(n.clearances)[len(n.clearances)//2],3)
   forward=sorted(abs(c[1]) for c in n.commands)
   if forward:
@@ -213,6 +216,8 @@ def main():
   problems.append(f"goal status {result.get('goal_status')}, expected {expected}")
  if args.obstacle_after is not None and not result.get('obstacle_added'):problems.append('obstacle was not added')
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
+ if result.get('realtime_ratio_min',1.)<.9:
+  problems.append(f"simulation fell to {result['realtime_ratio_min']} of real time; the machine is overloaded and this run is not valid")
  if result.get('contact_steps'):problems.append(f"robot touched an obstacle for {result['contact_steps']} simulation steps")
  if problems:raise SystemExit('; '.join(problems))
  print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates, "
