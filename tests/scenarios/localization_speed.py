@@ -58,9 +58,8 @@ class Check(Node):
             except TransformException:
                 self.rows.append((label, None, confidence))
                 continue
-            error = math.hypot(tf.transform.translation.x - truth.pose.position.x,
-                               tf.transform.translation.y - truth.pose.position.y)
-            self.rows.append((label, error, confidence))
+            self.rows.append((label, (truth.pose.position.x, truth.pose.position.y,
+                                      tf.transform.translation.x, tf.transform.translation.y), confidence))
 
     def drive(self, label, command, seconds):
         self.label = label
@@ -71,6 +70,23 @@ class Check(Node):
             self.cmd_pub.publish(twist)
             rclpy.spin_once(self, timeout_sec=.04)
             self.compare()
+
+
+def align(pairs):
+    """Rotation and shift that best lay the estimated positions over the true ones.
+
+    A map's frame sits wherever the robot stood, and however it was turned, when mapping
+    began, so it is offset from the scene's own coordinates by a constant. That offset is
+    not a localization error; what is left after removing it is.
+    """
+    n = len(pairs)
+    tx, ty = sum(p[0] for p in pairs) / n, sum(p[1] for p in pairs) / n
+    ex, ey = sum(p[2] for p in pairs) / n, sum(p[3] for p in pairs) / n
+    cross = sum((p[2] - ex) * (p[1] - ty) - (p[3] - ey) * (p[0] - tx) for p in pairs)
+    dot = sum((p[2] - ex) * (p[0] - tx) + (p[3] - ey) * (p[1] - ty) for p in pairs)
+    angle = math.atan2(cross, dot)
+    c, s = math.cos(angle), math.sin(angle)
+    return angle, tx - (c * ex - s * ey), ty - (s * ex + c * ey)
 
 
 def main():
@@ -84,9 +100,16 @@ def main():
         node.drive(label, command, seconds)
         node.drive(label + ' (stop)', (0., 0., 0.), 2.)
     node.drive('idle', (0., 0., 0.), 1.5)
+    angle, shift_x, shift_y = align([row[1] for row in node.rows if row[1] is not None])
+    c, s = math.cos(angle), math.sin(angle)
+    print(f'map frame against the scene: turned {math.degrees(angle):.2f} deg, shifted {shift_x:.3f}, {shift_y:.3f} m')
+
+    def residual(pair):
+        return math.hypot(c * pair[2] - s * pair[3] + shift_x - pair[0], s * pair[2] + c * pair[3] + shift_y - pair[1])
+
     report = []
     for label in dict.fromkeys(row[0] for row in node.rows):
-        errors = [row[1] for row in node.rows if row[0] == label and row[1] is not None]
+        errors = [residual(row[1]) for row in node.rows if row[0] == label and row[1] is not None]
         missing = sum(1 for row in node.rows if row[0] == label and row[1] is None)
         confidences = [row[2] for row in node.rows if row[0] == label and not math.isnan(row[2])]
         item = dict(segment=label, samples=len(errors), tf_missing=missing,
