@@ -142,6 +142,11 @@ def summarise(finished):
         if brushes:
             line += f'   brushed {brushes}'
         lines.append(line)
+        people = [e['result'] for e in entries if e['result'].get('closest_person_m') is not None]
+        if people:
+            lines.append(f"    people: closest {min(r['closest_person_m'] for r in people):.2f} / "
+                         f"{statistics.median(r['closest_person_m'] for r in people):.2f} m (min / median), "
+                         f"kept waiting {statistics.median(r['people_waited_s'] for r in people):.1f} s (median, all people together)")
         # How often each true kind of object was named correctly by the detector.
         naming = {}
         for entry in entries:

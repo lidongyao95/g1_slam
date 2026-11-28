@@ -249,14 +249,30 @@ private:
     const double now = clock_->now().seconds();
     for (const auto & entry : people_) {
       const auto & seen = entry.second.seen;
-      if (seen.size() < 3 || now - seen.back()[0] > 0.6) {continue;}
+      if (seen.size() < 4 || now - seen.back()[0] > 0.6) {continue;}
       const double span = seen.back()[0] - seen.front()[0];
-      if (span < 0.4) {continue;}
-      const double mvx = (seen.back()[1] - seen.front()[1]) / span;
-      const double mvy = (seen.back()[2] - seen.front()[2]) / span;
+      if (span < 0.6) {continue;}
+      // Velocity from a straight line fitted through the places of the last second.
+      double mt = 0, mx0 = 0, my0 = 0;
+      for (const auto & e : seen) {mt += e[0]; mx0 += e[1]; my0 += e[2];}
+      mt /= seen.size(); mx0 /= seen.size(); my0 /= seen.size();
+      double stt = 0, stx = 0, sty = 0;
+      for (const auto & e : seen) {
+        stt += (e[0] - mt) * (e[0] - mt);
+        stx += (e[0] - mt) * (e[1] - mx0);
+        sty += (e[0] - mt) * (e[2] - my0);
+      }
+      const double mvx = stx / stt, mvy = sty / stt;
+      // How far the places lie from that line: a detection that jumps about is not a walk.
+      double scatter = 0;
+      for (const auto & e : seen) {
+        scatter += std::hypot(e[1] - (mx0 + mvx * (e[0] - mt)), e[2] - (my0 + mvy * (e[0] - mt)));
+      }
+      scatter /= seen.size();
+      const double pace = std::hypot(mvx, mvy);
       // Someone standing shifts about a little; only a real walk counts. The costmap
       // already keeps the robot off people who stand.
-      if (std::hypot(mvx, mvy) < 0.25) {continue;}
+      if (pace < 0.3 || pace > 1.8 || scatter > 0.12) {continue;}
       const double age = now - seen.back()[0];
       const double mx = seen.back()[1] + mvx * age, my = seen.back()[2] + mvy * age;
       result.push_back({

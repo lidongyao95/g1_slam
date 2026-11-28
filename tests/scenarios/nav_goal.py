@@ -51,7 +51,7 @@ class Probe(Node):
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
   # What the detector called each true object: {true kind: {reported kind: count}}.
-  self.truth_objects=[];self.naming={};self.restless={}
+  self.truth_objects=[];self.naming={};self.restless={};self.people_gap=100.
   self.create_subscription(MarkerArray,'/g1_sim/objects',lambda m:setattr(self,'truth_objects',m.markers),10)
   self.create_subscription(MarkerArray,'/g1/objects',self.on_objects,10)
   self.guard={}   # how often the proximity reflex stepped in, by what it said it was doing
@@ -75,7 +75,12 @@ class Probe(Node):
    counts[called]=counts.get(called,0)+1
  def on_clearance(self,m):
   gap,contacts=m.data[0],int(m.data[1])
-  if self.contacts_at_start is None:return
+  if len(m.data)>=4:
+   # People made to stand and wait for the robot, and the gap to the nearest person.
+   self.people_waited=m.data[2]
+   if self.contacts_at_start is not None:self.people_gap=min(self.people_gap,m.data[3])
+  if self.contacts_at_start is None:
+   self.waited_at_start=getattr(self,'people_waited',0.);return
   self.min_clearance=gap if self.min_clearance is None else min(self.min_clearance,gap)
   self.clearances.append(gap)
   if self.truth and (self.closest is None or gap<self.closest[2]):
@@ -223,6 +228,9 @@ def main():
   result['plan_updates']=n.plan_updates
   result['min_obstacle_distance_m']=n.min_obstacle_distance
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
+  if n.people_gap<100:
+   result['closest_person_m']=round(n.people_gap,3)
+   result['people_waited_s']=round(getattr(n,'people_waited',0.)-getattr(n,'waited_at_start',0.),1)
   result['contact_steps']=n.contacts
   result['closest_at']=n.closest
   result['guard_commands']=n.guard

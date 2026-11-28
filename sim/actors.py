@@ -59,10 +59,15 @@ class Cast:
         return [(x, y, *mover.half_extent, mover.height)
                 for mover, (x, y) in zip(self.movers, self.positions(now))]
 
-    def discs(self, now):
+    def discs(self, now, kind=None):
         """x, y, radius of the round movers (people, tables), for measuring clearance."""
         return [(x, y, mover.half_extent[0])
-                for mover, (x, y) in zip(self.movers, self.positions(now)) if mover.round]
+                for mover, (x, y) in zip(self.movers, self.positions(now))
+                if mover.round and kind in (None, mover.kind)]
+
+    def waited(self):
+        """Seconds, summed over everyone, that people have stood waiting for the robot to get out of their way."""
+        return float(sum(self.delays))
 
     def markers(self, now, stamp):
         """The true class, place and size of every mover, in the map frame."""

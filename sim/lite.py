@@ -232,7 +232,10 @@ class LiteSim(Node):
                             if self.visible(x, y)]
             self.detected_pub.publish(seen)
         self.clearance_pub.publish(Float32MultiArray(
-            data=[self.gap(self.pose[:2], self.obstacles()), float(self.contacts)]))
+            data=[self.gap(self.pose[:2], self.obstacles()), float(self.contacts),
+                  self.cast.waited() if self.cast else 0.,
+                  min([float(np.hypot(x - self.pose[0], y - self.pose[1]) - radius - BODY_RADIUS)
+                       for x, y, radius in (self.cast.discs(self.time, 'person') if self.cast else [])], default=100.)]))
         tmp = self.status_path.with_name(self.status_path.name + f'.tmp-{os.getpid()}')
         tmp.write_text(f'{time.time():.6f} 3\n')
         tmp.replace(self.status_path)

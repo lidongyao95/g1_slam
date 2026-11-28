@@ -368,7 +368,11 @@ def main():
             marker.ns, marker.id = kind, key
             marker.text = '' if restless is None else f'{restless:.3f}'
             marker.type, marker.action = Marker.CYLINDER, Marker.ADD
-            marker.pose.position.x, marker.pose.position.y = map(float, shape['centre'])
+            place = shape['centre']
+            trail = tracks.items[key].get('trail')
+            if moved and trail and now - trail[-1][0] < 0.3:
+                place = trail[-1][1:]       # a walker: where they are now, not the middle of their trail
+            marker.pose.position.x, marker.pose.position.y = map(float, place)
             marker.pose.position.z = static.floor + shape['height'] / 2
             marker.pose.orientation.w = 1.
             marker.scale.x, marker.scale.y, marker.scale.z = shape['length'], max(shape['width'], .05), shape['height']

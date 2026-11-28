@@ -97,6 +97,7 @@ class WalkingSim(Sensors):
         self.body_corners=box[:,None,:3]+signs[None]*box[:,None,3:]
         self.extent_pub=self.create_publisher(Float32MultiArray,'/g1_sim/body_extent',10)
         self.clearance_pub=self.create_publisher(Float32MultiArray,'/g1_sim/clearance',10)
+        self.people_gap=100.
         self.floor_geom=self.model.geom('floor').id
         self.robot_geoms=set(self.body_geoms.tolist())
         self.scene_rectangles=np.array([(b.x,b.y,b.half_x,b.half_y) for b in self.scene.boxes])
@@ -133,6 +134,9 @@ class WalkingSim(Sensors):
         nearest=float((outside+inside).min())
         for x,y,radius in discs:
             nearest=min(nearest,float(np.hypot(points[:,0]-x,points[:,1]-y).min()-radius))
+        # The gap to the nearest person on its own (100 when there is nobody).
+        self.people_gap=min([float(np.hypot(points[:,0]-x,points[:,1]-y).min()-radius)
+                             for x,y,radius in (self.cast.discs(self.data.time,'person') if self.cast else [])],default=100.)
         return nearest
     def count_contacts(self):
         """Count checks (50 a second) in which the robot touches anything but the floor."""
@@ -252,7 +256,8 @@ class WalkingSim(Sensors):
             pose.pose.orientation.w=1.
             self.obstacle_pose_pub.publish(pose)
             self.extent_pub.publish(Float32MultiArray(data=self.body_extent()))
-            self.clearance_pub.publish(Float32MultiArray(data=[self.clearance(),float(self.contacts)]))
+            self.clearance_pub.publish(Float32MultiArray(data=[self.clearance(),float(self.contacts),
+                self.cast.waited() if self.cast else 0.,self.people_gap]))
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--headless',action='store_true');p.add_argument('--domain',type=int,default=72)
