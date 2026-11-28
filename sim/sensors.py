@@ -4,6 +4,7 @@
 The upstream robot model is included unchanged. Ground truth is published for
 evaluation only and never enters FAST-LIO.
 """
+import array
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -122,7 +123,9 @@ class Sensors(Node):
             pc.fields = [PointField(name=name, offset=4*i, datatype=7, count=1)
                          for i, name in enumerate(['x', 'y', 'z', 'intensity'])]
             pc.point_step, pc.row_step, pc.is_dense = 16, 16*len(packed), True
-            pc.data = packed.tobytes()
+            # An array skips the per-byte type check that assigning bytes triggers in rclpy,
+            # which used to cost a third of the simulator's time.
+            pc.data = array.array('B', packed.tobytes())
             self.cloud.publish(pc)
             pose = PoseStamped()
             pose.header.stamp, pose.header.frame_id = stamp, 'map'

@@ -111,7 +111,7 @@ class WalkingSim(Sensors):
         inside=np.minimum(gap.max(axis=2),0.)
         return float((outside+inside).min())
     def count_contacts(self):
-        """Count simulation steps in which the robot touches anything but the floor."""
+        """Count checks (50 a second) in which the robot touches anything but the floor."""
         for contact in self.data.contact:
             a,b=int(contact.geom1),int(contact.geom2)
             if (a in self.robot_geoms)!=(b in self.robot_geoms) and self.floor_geom not in (a,b):
@@ -194,7 +194,7 @@ class WalkingSim(Sensors):
         self.data.ctrl[:]=np.clip(torque,self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
     def step(self):
         super().step()
-        self.count_contacts()
+        if int(self.data.time*500)%10==0:self.count_contacts()
         clock=Clock();clock.clock=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg();self.clock_pub.publish(clock)
         if int(self.data.time*500)%10==0:
             msg=JointState();msg.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
@@ -280,9 +280,11 @@ def main():
     # controller runs on the wall clock, so results from a lagging simulation are not valid.
     pace_pub=node.create_publisher(Float32,'/g1_sim/realtime_ratio',10)
     pace_wall,pace_sim=start,node.data.time
+    steps=0
     try:
         while rclpy.ok() and (viewer is None or viewer.is_running()):
-            node.step();rclpy.spin_once(node,timeout_sec=0.)
+            node.step();steps+=1
+            if steps%5==0:rclpy.spin_once(node,timeout_sec=0.)   # services and subscriptions, 100 times a second
             if recorder:recorder.step(node.data,node.data.site_xpos[node.imu_site])
             now=time.monotonic()
             if now-pace_wall>=1.:

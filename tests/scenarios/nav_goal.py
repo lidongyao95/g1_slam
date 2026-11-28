@@ -220,7 +220,7 @@ def main():
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
  if result.get('realtime_ratio_low',1.)<.9:
   problems.append(f"simulation ran at {result['realtime_ratio_low']} of real time; the machine is overloaded and this run is not valid")
- if result.get('contact_steps'):problems.append(f"robot touched an obstacle for {result['contact_steps']} simulation steps")
+ if result.get('contact_steps'):problems.append(f"robot touched an obstacle in {result['contact_steps']} checks (50 a second)")
  if problems:raise SystemExit('; '.join(problems))
  print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates, "
        f"closest approach {result['min_clearance_m']} m")

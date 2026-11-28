@@ -19,6 +19,15 @@ policy=out/'policy';(policy/'params').mkdir(exist_ok=True,parents=True);(policy/
 s=(up/'policy/velocity/v0/params/deploy.yaml').read_text().replace('  velocity_commands:','  control_velocity_commands:').replace('  gait_phase:','  control_gait_phase:')
 (policy/'params/deploy.yaml').write_text(s);shutil.copy2(up/'policy/velocity/v0/exported/policy.onnx',policy/'exported/policy.onnx');fsm['Velocity']['policy_dir']=str(policy)
 (out/'config.yaml').write_text(yaml.safe_dump(cfg,sort_keys=False))
+# The upstream inference session starts one thread per CPU core and lets them spin while idle,
+# which burned two cores for a network evaluated 50 times a second. This copy of the header,
+# placed ahead of the upstream one on the include path, limits the session to one thread.
+header=root/'.deps/src/unitree_rl_mjlab/deploy/include/isaaclab/algorithms/algorithms.h'
+anchor='session_options.SetGraphOptimizationLevel(ORT_ENABLE_EXTENDED);'
+source=header.read_text()
+if source.count(anchor)!=1:raise SystemExit(f'{header}: expected one inference session setup, found {source.count(anchor)}')
+patched=out/'include/isaaclab/algorithms';patched.mkdir(parents=True,exist_ok=True)
+(patched/'algorithms.h').write_text(source.replace(anchor,anchor+'\n        session_options.SetIntraOpNumThreads(1);'))
 env=os.environ.copy()
 for key in ('AMENT_PREFIX_PATH','CMAKE_PREFIX_PATH','COLCON_PREFIX_PATH','PYTHONPATH','LD_LIBRARY_PATH',
             'CONDA_PREFIX','CONDA_DEFAULT_ENV','CONDA_PYTHON_EXE'):
