@@ -88,7 +88,7 @@ def classify(shape, moved=False):
         return 'person'
     if length > 1.6:
         return 'unknown'
-    if 0.6 <= length <= 1.3 and width >= 0.7 * length and fill < 0.89 and 0.5 <= height <= 1.0:
+    if 0.6 <= length <= 1.3 and width >= 0.7 * length and 0.70 <= fill < 0.89 and 0.5 <= height <= 1.0:
         return 'table'
     return 'box'
 
