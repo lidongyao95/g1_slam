@@ -75,11 +75,8 @@ static std::vector<Eigen::Matrix4d> correlate(const Cloud &source,const Cloud &t
         Eigen::Matrix3d rotation=Eigen::AngleAxisd(yaw,Eigen::Vector3d::UnitZ()).matrix();
         std::vector<Eigen::Vector3d> rotated;
         for(const auto&p:samples) rotated.push_back(rotation*p);
-        // One-metre steps, the size of the cells. With 1.5 m a place could lie 0.75 m from the
-        // nearest step and score too low to be tried at all: in a map made of two copies of a
-        // room, only one copy was ever proposed and the location was accepted as unique.
-        for(double x=lower.x()-2.;x<=upper.x()+2.;x+=1.)
-        for(double y=lower.y()-2.;y<=upper.y()+2.;y+=1.)
+        for(double x=lower.x()-2.;x<=upper.x()+2.;x+=1.5)
+        for(double y=lower.y()-2.;y<=upper.y()+2.;y+=1.5)
         for(double dz:{-.3,0.,.3}) {
             Eigen::Vector3d translation(x,y,tfloor-sfloor+dz);
             int score=0;
@@ -94,9 +91,9 @@ static std::vector<Eigen::Matrix4d> correlate(const Cloud &source,const Cloud &t
             Eigen::Matrix4d transform=Eigen::Matrix4d::Identity();
             transform.block<3,3>(0,0)=rotation; transform.block<3,1>(0,3)=translation;
             top.push_back({score,transform});
-            if(top.size()>300) {
+            if(top.size()>100) {
                 std::sort(top.begin(),top.end(),[](const Seed&a,const Seed&b){return a.score>b.score;});
-                top.resize(180);cutoff=top.back().score;
+                top.resize(60);cutoff=top.back().score;
             }
         }
     }
@@ -107,7 +104,7 @@ static std::vector<Eigen::Matrix4d> correlate(const Cloud &source,const Cloud &t
         for(const auto &existing:result) if((seed.transform.block<3,1>(0,3)-existing.block<3,1>(0,3)).norm()<1. &&
             angle(seed.transform,existing)<15*M_PI/180) {near=true;break;}
         if(!near) result.push_back(seed.transform);
-        if(result.size()==30) break;
+        if(result.size()==20) break;
     }
     return result;
 }
