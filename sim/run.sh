@@ -7,7 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params=
+goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1
 
 usage() {
     cat <<EOF
@@ -22,6 +22,10 @@ usage() {
 map：按住 w/a/s/d 前后左右移动，q/e 转向，松手即停，回车保存。
      --gantry：不用键盘，由吊架吊着机器人沿场景里的每一条通道走一遍，自动保存。
 nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目标并等待结果。
+
+     --lite：用简化仿真代替 MuJoCo。机器人是一个按实测响应跟随速度指令的圆盘，
+             没有物理、行走策略、FAST-LIO 和地图定位，启动快、占用小，用来快速试导航逻辑。
+             --rate N 让简化仿真以 N 倍速运行。结果要回到完整仿真里确认。
 
 nav 的其他参数：
   --record               录下仿真画面（和 --goal 一起用），保存在本次日志目录的 frames/ 下
@@ -48,6 +52,8 @@ parse_options() {
             --headless) headless=true; shift ;;
             --record) record=true; shift ;;
             --gantry) gantry=true; shift ;;
+            --lite) lite=true; shift ;;
+            --rate) need_args 2 "$#" "$1"; is_number "$2" || usage_error "--rate 需要数字"; rate=$2; shift 2 ;;
             --scene) need_args 2 "$#" "$1"; scene=$2; shift 2 ;;
             --start)
                 need_args 3 "$#" "$1"
@@ -79,6 +85,8 @@ parse_options() {
         usage_error "map 只接受 --scene、--gantry 和 --headless"
     fi
     [[ -z "$gantry" || "$stage" == map ]] || usage_error "--gantry 只用于 map"
+    [[ -z "$lite" || "$stage" == nav ]] || usage_error "--lite 只用于 nav"
+    [[ -z "$lite" || -z "$record$obstacle" ]] || usage_error "--lite 不支持 --record 和 --moving-obstacle"
     ((${#test_options[@]} == 0)) || [[ ${#goal[@]} -ne 0 || -n "$goal_name" ]] || usage_error "障碍和取消参数需要同时给 --goal"
     if "$clearing" && ! "$injected"; then usage_error "--obstacle-clear-after 需要 --obstacle-after"; fi
     [[ -n "${DISPLAY:-}" ]] || headless=true
@@ -213,11 +221,17 @@ run_navigation() {
     initial=$(scene_tool initial "$map_dir" "$scene_x" "$scene_y" "$scene_yaw")
     read -r initial_x initial_y initial_z initial_yaw <<<"$initial"
     ros_packages nav2_map_server nav2_planner nav2_controller nav2_behaviors nav2_bt_navigator
-    start_robot
-    start_bg localization "$sim/start.sh" localization "map_ply:=$map_dir/map.ply" \
-        "initial_x:=$initial_x" "initial_y:=$initial_y" "initial_z:=$initial_z" "initial_yaw:=$initial_yaw"
-    wait_ready localized --frame base_footprint --seconds 75
-    stand_up
+    if [[ -n "$lite" ]]; then
+        start_bg lite "$sim/start.sh" lite --scene "$scene" --map-dir "$map_dir" \
+            --start-x "$scene_x" --start-y "$scene_y" --start-yaw "$scene_yaw" --rate "$rate"
+        wait_ready clock --seconds 25
+    else
+        start_robot
+        start_bg localization "$sim/start.sh" localization "map_ply:=$map_dir/map.ply" \
+            "initial_x:=$initial_x" "initial_y:=$initial_y" "initial_z:=$initial_z" "initial_yaw:=$initial_yaw"
+        wait_ready localized --frame base_footprint --seconds 75
+        stand_up
+    fi
     local profile_arg=()
     [[ "$profile" == base ]] || profile_arg=("profile:=$profile")
     local corridor
