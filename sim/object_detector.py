@@ -39,8 +39,9 @@ from scipy.spatial import ConvexHull, QhullError
 
 CELL = 0.08          # grid used to group points into objects (m)
 MAP_MARGIN = 0.12    # points this close to a wall on the map belong to the wall (m) ...
-MARGIN_PER_METRE = 0.025  # ... plus this much per metre from the lidar: a 1.4 degree error in
-                          # heading moves a point 14 cm at 8 m
+MARGIN_PER_METRE = 0.01   # ... plus this much per metre from the lidar: a small error in
+                          # heading moves a far point more
+STALE = 2.0          # a part of an object not seen for this long is "where it used to be" (s)
 PATCH = 0.04         # size of the cells in which an object's seen surface is kept (m)
 WINDOW = 1.0         # seconds of lidar clouds used together
 MEMORY = 15.0        # seconds an object is remembered after it was last seen
@@ -147,49 +148,55 @@ class StaticMap:
 class Tracks:
     """Remembers each object: the surface seen of it so far, and whether it has walked.
 
-    While an object stands still, every new view adds to its remembered surface, so its
-    shape is measured from all sides seen so far. One whose latest view lies away from
-    where it was remembered has walked: it is a person, and its surface starts afresh.
-    One that is out of view is kept for a while, so the costmap does not lose it when the
-    robot comes too close to see it.
+    The surface is kept as small cells, each with the time it was last seen. While an
+    object stands still, every new view adds to it, so the shape is measured from all
+    sides seen so far. If what is seen now lies clear of every part that has not been
+    seen for a while, the object is no longer where it was: it walks, so it is a person,
+    and only its fresh surface counts from then on. An object out of view is kept for a
+    while, so the costmap does not lose it when the robot comes too close to see it.
     """
 
     def __init__(self):
         self.items = {}
         self.next_id = 0
 
+    @staticmethod
+    def centres(cells):
+        return (np.array(list(cells)) + .5) * PATCH
+
     def update(self, xy, height, now):
         """Add one seen object. Returns its id, its shape from all views, and whether it walked."""
-        centre = xy.mean(axis=0)
-        best, distance = None, 0.6
+        view = {}
+        for cell, h in zip(map(tuple, np.floor(xy / PATCH).astype(int)), height):
+            view[cell] = max(h, view.get(cell, 0.))
+        seen = self.centres(view)
+        # It is the remembered object whose surface it touches or nearly touches.
+        best, distance = None, 0.3
         for key, item in self.items.items():
-            d = float(np.hypot(*(centre - item['centre'])))
-            if d < distance:
-                best, distance = key, d
+            known = self.centres(item['surface'])
+            if np.abs(known.mean(axis=0) - seen.mean(axis=0)).max() > 3.:
+                continue
+            gap = float(np.hypot(*(known[:, None] - seen[None]).transpose(2, 0, 1)).min())
+            if gap < distance:
+                best, distance = key, gap
         if best is None:
             best = self.next_id
             self.next_id += 1
-            self.items[best] = dict(surface={}, centre=centre, walked=False, journey=0.)
+            self.items[best] = dict(surface={}, walked=False, away=0)
         item = self.items[best]
-        view = measure(xy, height)
-        patches = {}
-        for (cx, cy), h in zip(map(tuple, np.floor(xy / PATCH).astype(int)), height):
-            patches[(cx, cy)] = max(h, patches.get((cx, cy), 0.))
-        # Has it walked? Its latest view lies clear of everything remembered of it.
-        if item['surface']:
-            known = (np.array(list(item['surface'])) + .5) * PATCH
-            apart = np.hypot(known[:, 0] - centre[0], known[:, 1] - centre[1]).min()
-            if apart > 0.3 and view['length'] <= 0.9:
-                item['journey'] += float(np.hypot(*(centre - item['centre'])))
-                item['surface'] = {}
-                if item['journey'] > 0.5:
-                    item['walked'] = True
-        for key, h in patches.items():
-            item['surface'][key] = max(h, item['surface'].get(key, 0.))
-        cells = np.array(list(item['surface']))
-        heights = np.array(list(item['surface'].values()))
-        shape = measure((cells + .5) * PATCH, heights)
-        item.update(centre=shape['centre'], seen=now, shape=shape)
+        stale = [cell for cell, (_, last) in item['surface'].items() if now - last > STALE]
+        if stale and not item['walked']:
+            old = self.centres(stale)
+            gap = float(np.hypot(*(old[:, None] - seen[None]).transpose(2, 0, 1)).min())
+            item['away'] = item['away'] + 1 if gap > 0.25 else 0
+            item['walked'] = item['away'] >= 3
+        if item['walked']:
+            for cell in stale:
+                del item['surface'][cell]
+        for cell, h in view.items():
+            item['surface'][cell] = (max(h, item['surface'].get(cell, (0., 0.))[0]), now)
+        shape = measure(self.centres(item['surface']), np.array([h for h, _ in item['surface'].values()]))
+        item.update(seen=now, shape=shape)
         return best, shape, item['walked']
 
     def forget(self, now):
@@ -199,8 +206,7 @@ class Tracks:
 
     def outline_points(self, floor):
         """The remembered surface of every object, as points for the costmaps."""
-        points = [np.column_stack([(np.array(list(item['surface'])) + .5) * PATCH,
-                                   np.full(len(item['surface']), floor + 0.5)])
+        points = [np.column_stack([self.centres(item['surface']), np.full(len(item['surface']), floor + 0.5)])
                   for item in self.items.values() if item['surface']]
         return np.concatenate(points) if points else np.zeros((0, 3))
 
@@ -226,14 +232,25 @@ def main():
     cloud_publisher = node.create_publisher(PointCloud2, '/g1/object_cloud', 10)
     tracks = Tracks()
     recent = []          # (time, points in the map frame) of the last WINDOW seconds
+    waiting = []         # clouds whose pose at the time of the scan is not known yet
     state = {'last': 0.}
 
-    def on_cloud(cloud):
-        now = node.get_clock().now().nanoseconds * 1e-9
-        try:
-            transform = buffer.lookup_transform('map', cloud.header.frame_id, Time())
-        except TransformException:
-            return
+    def on_cloud(latest):
+        # Each cloud is placed with the robot's pose at the moment of the scan. The latest
+        # pose would be wrong by several degrees while the robot turns, and at eight metres
+        # that moves a wall by more than half a metre.
+        waiting.append(latest)
+        del waiting[:-10]
+        while waiting:
+            try:
+                transform = buffer.lookup_transform('map', waiting[0].header.frame_id,
+                                                    Time.from_msg(waiting[0].header.stamp))
+            except TransformException:
+                return
+            place(waiting.pop(0), transform)
+
+    def place(cloud, transform):
+        now = Time.from_msg(cloud.header.stamp).nanoseconds * 1e-9
         points = np.frombuffer(cloud.data, dtype=np.float32).reshape(-1, cloud.point_step // 4)[:, :3]
         q, t = transform.transform.rotation, transform.transform.translation
         rotation = np.array([
