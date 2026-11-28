@@ -65,7 +65,7 @@ class Probe(Node):
    if math.hypot(tx-x,ty-y)>5.:continue      # only things near enough to be seen well
    near=[d for d in m.markers if math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)<.5]
    called=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).ns if near else 'not seen'
-   if near and min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).text:
+   if near and min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).text.replace('.','').isdigit():
     best=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty))
     r=math.hypot(tx-x,ty-y);bucket='0-3 m' if r<3 else '3-6 m' if r<6 else '6+ m'
     past=next((row for row in reversed(self.trace) if row[8] is not None and self.trace[-1][0]-row[0]>4.),None)
