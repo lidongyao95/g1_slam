@@ -1,8 +1,10 @@
 """Shared by both simulators: where the scripted people and boxes are, and the message that reports them."""
+import math
 from visualization_msgs.msg import Marker, MarkerArray
 
 import scene_map
 
+SWAY = 0.05      # how far a standing person shifts to each side (m)
 COLOURS = {'person': (0.2, 0.55, 1.0), 'box': (0.85, 0.45, 0.1), 'panel': (0.93, 0.72, 0.3), 'table': (0.5, 0.35, 0.2)}
 
 
@@ -18,7 +20,16 @@ class Cast:
 
     def positions(self, now):
         elapsed = None if self.started is None else now - self.started
-        return [mover.position(elapsed) for mover in self.movers]
+        places = []
+        for index, mover in enumerate(self.movers):
+            x, y = mover.position(elapsed)
+            if mover.kind == 'person':
+                # Nobody stands perfectly still: people shift their weight. A few centimetres
+                # to and fro, at a different rhythm along x and y and for each person.
+                x += SWAY * math.sin(2 * math.pi * 0.37 * now + 1.7 * index)
+                y += SWAY * math.sin(2 * math.pi * 0.23 * now + 2.9 * index + 1.)
+            places.append((x, y))
+        return places
 
     def rectangles(self, now):
         """x, y, half width, half depth, height of each mover, for clearance and ray casting."""

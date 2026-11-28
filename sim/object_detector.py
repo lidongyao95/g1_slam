@@ -199,6 +199,24 @@ class Tracks:
         item.update(seen=now, shape=shape)
         return best, shape, item['walked']
 
+    def restlessness(self, key, fresh, now):
+        """How much the object's middle has wandered over the last few seconds (m), or None.
+
+        `fresh` holds the points of the last third of a second. A box does not move at
+        all; a person standing in one place still shifts about.
+        """
+        item = self.items[key]
+        centre, reach = item['shape']['centre'], item['shape']['length'] / 2 + 0.15
+        mine = fresh[np.hypot(fresh[:, 0] - centre[0], fresh[:, 1] - centre[1]) < reach] if len(fresh) else fresh
+        trail = [entry for entry in item.get('trail', []) if now - entry[0] < 4.]
+        if len(mine) >= 4:
+            trail.append((now, *mine.mean(axis=0)))
+        item['trail'] = trail
+        if len(trail) < 10 or trail[-1][0] - trail[0][0] < 2.5:
+            return None
+        places = np.array(trail)[:, 1:]
+        return float(np.sqrt(places.var(axis=0).sum()))
+
     def forget(self, now):
         # A person may walk off while unseen; do not keep a place for them for long.
         self.items = {key: item for key, item in self.items.items()
@@ -257,21 +275,25 @@ def main():
             [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y - q.z * q.w), 2 * (q.x * q.z + q.y * q.w)],
             [2 * (q.x * q.y + q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z - q.x * q.w)],
             [2 * (q.x * q.z - q.y * q.w), 2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x * q.x + q.y * q.y)]])
-        recent.append((now, points.astype(np.float64) @ rotation.T + np.array([t.x, t.y, t.z])))
+        xyz = points.astype(np.float64) @ rotation.T + np.array([t.x, t.y, t.z])
+        recent.append((now, *static.new_points(xyz, sensor=(t.x, t.y))))
         while recent and (now - recent[0][0] > WINDOW or recent[0][0] > now):
             recent.pop(0)
         if now - state['last'] < 0.19:       # name things five times a second
             return
         state['last'] = now
         message = MarkerArray()
-        together = np.concatenate([cloud_points for _, cloud_points in recent])
-        for xy, height in group(*static.new_points(together, sensor=(t.x, t.y))):
+        fresh = np.concatenate([xy for stamp, xy, _ in recent if now - stamp < 0.35])
+        for xy, height in group(np.concatenate([xy for _, xy, _ in recent]),
+                                np.concatenate([height for _, _, height in recent])):
             key, shape, moved = tracks.update(xy, height, now)
+            restless = tracks.restlessness(key, fresh, now)
             kind = classify(shape, moved)
             tracks.items[key]['kind'] = kind
             marker = Marker()
             marker.header.stamp, marker.header.frame_id = cloud.header.stamp, 'map'
             marker.ns, marker.id = kind, key
+            marker.text = '' if restless is None else f'{restless:.3f}'
             marker.type, marker.action = Marker.CYLINDER, Marker.ADD
             marker.pose.position.x, marker.pose.position.y = map(float, shape['centre'])
             marker.pose.position.z = static.floor + shape['height'] / 2

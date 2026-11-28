@@ -51,7 +51,7 @@ class Probe(Node):
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
   # What the detector called each true object: {true kind: {reported kind: count}}.
-  self.truth_objects=[];self.naming={}
+  self.truth_objects=[];self.naming={};self.restless={}
   self.create_subscription(MarkerArray,'/g1_sim/objects',lambda m:setattr(self,'truth_objects',m.markers),10)
   self.create_subscription(MarkerArray,'/g1/objects',self.on_objects,10)
   self.guard={}   # how often the proximity reflex stepped in, by what it said it was doing
@@ -65,6 +65,10 @@ class Probe(Node):
    if math.hypot(tx-x,ty-y)>5.:continue      # only things near enough to be seen well
    near=[d for d in m.markers if math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)<.5]
    called=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).ns if near else 'not seen'
+   if near and min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).text:
+    best=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty))
+    r=math.hypot(tx-x,ty-y);bucket='0-3 m' if r<3 else '3-6 m' if r<6 else '6+ m'
+    self.restless.setdefault(truth.ns,{}).setdefault(bucket,[]).append(float(best.text))
    counts=self.naming.setdefault(truth.ns,{})
    counts[called]=counts.get(called,0)+1
  def on_clearance(self,m):
@@ -221,6 +225,7 @@ def main():
   result['closest_at']=n.closest
   result['guard_commands']=n.guard
   if n.naming:result['naming']=n.naming
+  if n.restless:result['restless']={k:{b:[round(sorted(v)[len(v)//10],3),round(sorted(v)[len(v)//2],3),round(sorted(v)[9*len(v)//10],3),len(v)] for b,v in d.items()} for k,d in n.restless.items()}
   # A brush is a touch of at most 0.2 s (10 checks at 50 a second) that the robot walks on from.
   fell=n.lowest is not None and n.lowest<.55
   result['fell']=fell
