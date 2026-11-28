@@ -81,9 +81,9 @@ def read_result(run_root):
     return None
 
 
-def run_stage(runs, jobs, out, extra):
+def run_stage(runs, jobs, out, extra, first_domain=FIRST_DOMAIN):
     """Run every case, at most `jobs` at a time, each on a domain nobody else is using."""
-    free = list(range(FIRST_DOMAIN, FIRST_DOMAIN + jobs))
+    free = list(range(first_domain, first_domain + jobs))
     waiting = list(runs)
     active = []
     finished = []
@@ -161,6 +161,9 @@ def main():
     parser.add_argument('--jobs', type=int, help='simulations at once (default: from the batch file, else 8)')
     parser.add_argument('--out', type=Path, help='folder for logs and the summary')
     parser.add_argument('--lite', action='store_true', help='run every navigation case in the lightweight simulator')
+    parser.add_argument('--first-domain', type=int, default=FIRST_DOMAIN,
+                        help='first ROS domain to use; give a second batch running at the same time '
+                             'a different range, e.g. 141 (default 101)')
     parser.add_argument('--only', help='run only the cases whose name contains this text')
     args = parser.parse_args()
     spec = yaml.safe_load(args.spec.read_text())
@@ -176,7 +179,7 @@ def main():
             continue
         print(f'== {name}: {len(runs)} runs, {jobs} at a time', flush=True)
         extra = ['--lite'] if args.lite and name != 'maps' else []
-        finished = run_stage(runs, jobs, out, extra)
+        finished = run_stage(runs, jobs, out, extra, args.first_domain)
         everything.extend(finished)
         if any(entry['verdict'] != 'pass' for entry in finished) and name == 'maps':
             print('a map could not be built; stopping')
