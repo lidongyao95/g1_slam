@@ -4,6 +4,7 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 import scene_map
 
+GIVE_WAY = 0.9   # a walking person stops when the robot is this close in front of them (m, centre to centre)
 SWAY = 0.05      # how far a standing person shifts to each side (m)
 COLOURS = {'person': (0.2, 0.55, 1.0), 'box': (0.85, 0.45, 0.1), 'panel': (0.93, 0.72, 0.3), 'table': (0.5, 0.35, 0.2)}
 
@@ -13,16 +14,38 @@ class Cast:
         self.movers = list(movers)
         self.origin = origin          # pose of the map frame in scene coordinates
         self.started = None           # simulated time at which the scripts began
+        self.delays = [0.] * len(self.movers)   # seconds each person has spent standing aside so far
+        self.last = None
 
     def start(self, now):
         if self.started is None:
             self.started = now
 
+    def advance(self, now, robot):
+        """Call once per step with the robot's place in the scene. A person about to walk
+        into the robot stops until the way is free; nobody walks straight into a robot.
+        Anything else in the script (walking past, standing in a doorway) stays as written."""
+        if self.started is None:
+            return
+        step = 0. if self.last is None else now - self.last
+        self.last = now
+        for index, mover in enumerate(self.movers):
+            if mover.kind != 'person':
+                continue
+            elapsed = now - self.started - self.delays[index]
+            x, y = mover.position(elapsed)
+            ahead_x, ahead_y = mover.position(elapsed + 0.2)
+            heading_x, heading_y = ahead_x - x, ahead_y - y
+            to_robot_x, to_robot_y = robot[0] - x, robot[1] - y
+            walking = math.hypot(heading_x, heading_y) > 1e-3
+            if walking and math.hypot(to_robot_x, to_robot_y) < GIVE_WAY \
+                    and to_robot_x * heading_x + to_robot_y * heading_y > 0:
+                self.delays[index] += step
+
     def positions(self, now):
-        elapsed = None if self.started is None else now - self.started
         places = []
         for index, mover in enumerate(self.movers):
-            x, y = mover.position(elapsed)
+            x, y = mover.position(None if self.started is None else now - self.started - self.delays[index])
             if mover.kind == 'person':
                 # Nobody stands perfectly still: people shift their weight. A few centimetres
                 # to and fro, at a different rhythm along x and y and for each person.

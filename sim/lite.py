@@ -244,6 +244,8 @@ class LiteSim(Node):
         while rclpy.ok():
             self.move()
             self.time += STEP
+            if self.cast:
+                self.cast.advance(self.time, self.pose[:2])
             tick += 1
             stamp = rclpy.time.Time(nanoseconds=round(self.time * 1e9)).to_msg()
             clock = Clock()

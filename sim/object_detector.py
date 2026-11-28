@@ -260,7 +260,7 @@ class Tracks:
                 item['velocity'] = (vx, vy)
         return item['velocity']
 
-    def outline_points(self, floor, now=0., predict=0.):
+    def outline_points(self, floor, now=0., predict=0., robot=None):
         """Points for the costmaps: the remembered surface of every object, and for one
         that is walking, where it will be over the next `predict` seconds if it keeps going."""
         points = []
@@ -275,7 +275,10 @@ class Tracks:
             vx, vy = item.get('velocity', (0., 0.))
             if predict and (vx or vy):
                 for ahead in np.arange(0.4, predict + 1e-6, 0.4):
-                    points.append(here + [vx * ahead, vy * ahead])
+                    there = here + [vx * ahead, vy * ahead]
+                    # Not on top of the robot: it cannot plan a way out of a place marked as taken.
+                    if robot is None or np.hypot(*(there.mean(axis=0) - robot)) > 0.8:
+                        points.append(there)
         if not points:
             return np.zeros((0, 3))
         points = np.concatenate(points)
@@ -373,7 +376,7 @@ def main():
             message.markers.append(marker)
         tracks.forget(now)
         publisher.publish(message)
-        remembered = tracks.outline_points(static.floor, now, args.predict).astype('<f4')
+        remembered = tracks.outline_points(static.floor, now, args.predict, np.array([t.x, t.y])).astype('<f4')
         outline = PointCloud2()
         outline.header.stamp, outline.header.frame_id = cloud.header.stamp, 'map'
         outline.height, outline.width = 1, len(remembered)

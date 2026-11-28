@@ -212,6 +212,7 @@ class WalkingSim(Sensors):
                                   self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
     def apply_control(self):
         if self.cast and int(self.data.time*500)%5==0:
+            self.cast.advance(self.data.time,self.data.xpos[self.base][:2])
             for mocap,(x,y) in zip(self.mover_ids,self.cast.positions(self.data.time)):
                 self.data.mocap_pos[mocap,:2]=(x,y)
         if self.gantry:
