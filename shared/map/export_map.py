@@ -121,7 +121,12 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
         f.write(f'P5\n{width} {height}\n255\n'.encode());f.write(image[::-1].tobytes())
     (out/'map.yaml').write_text(f'image: map.pgm\nmode: trinary\nresolution: {resolution}\n'
                                 f'origin: [{ox}, {oy}, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    # start_pose: where the robot stood when mapping began, as x y z roll pitch yaw (m, degrees)
+    # in the map. Navigation starts from this pose instead of searching the map for the robot,
+    # so the robot has to be put back there. In a maze every corner looks like the others and
+    # a search cannot tell them apart.
     meta={'source_pcd':str(source.resolve()),'frame':'camera_init','map_from_camera_init':[0,0,0,0,0,0],
+          'start_pose':[0.,0.,0.,0.,0.,0.],
           'points':len(xyz),'source_points':source_points,'voxel_size_m':voxel_size,
           'floor_z':floor_z,'resolution':resolution,'origin':[ox,oy,0],
           'size':[width,height],'known_free_radius':known_free_radius,

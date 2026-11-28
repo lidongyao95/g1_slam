@@ -10,9 +10,11 @@ usage() {
 用法：
   ./g1_slam robot status
       查看雷达、FAST-LIO、定位和运控模式。
-  robot/localize.sh localize --map MAP.ply [--initial X Y Z ROLL PITCH YAW]
-      在地图上自动找到机器人位置并持续定位，期间保持机器人静止。由 ./g1_slam robot nav 调用。
-      --initial 手动给出初始位姿（米、度），调试用。
+  robot/localize.sh localize --map MAP.ply [--search] [--initial X Y Z ROLL PITCH YAW]
+      在地图上持续定位，期间保持机器人静止。由 ./g1_slam robot nav 调用。
+      默认从地图记录的起点开始：机器人要站在建图时的出发点，朝向相同。
+      --search   机器人不在起点时用：在整张地图里搜索位置。迷宫里各处长得一样，搜索不可靠。
+      --initial  手动给出初始位姿（米、度），调试用。
 USAGE
 }
 
@@ -21,11 +23,12 @@ case "${1:-}" in
     status|localize) mode=$1; shift ;;
     -h|--help) usage; exit 0 ;;
 esac
-map= lidar= initial=()
+map= lidar= initial=() search=
 while (($#)); do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --map) need_args 2 "$#" "$1"; map=$(absolute "$2"); shift 2 ;;
+        --search) search=true; shift ;;
         --initial) need_args 7 "$#" "$1"; initial=("$2" "$3" "$4" "$5" "$6" "$7"); shift 7 ;;
         *) usage_error "未知参数 $1" ;;
     esac
@@ -76,6 +79,23 @@ if probe tf --target map --frame body --seconds 3; then
     fail "已有 map → body TF；检查是否仍运行静态对齐或旧定位会话"
 fi
 
+if ((${#initial[@]} == 0)) && [[ -z "$search" ]]; then
+    # The start pose belongs to the map (metadata.json beside it). Maps exported before it was
+    # written have the same start: the map's origin is where mapping began.
+    metadata="$(dirname -- "$map")/metadata.json"
+    values=$(/usr/bin/python3 - "$metadata" <<'START_POSE'
+import json, math, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+pose = json.loads(path.read_text()).get('start_pose') if path.is_file() else None
+pose = [0.] * 6 if pose is None else [float(value) for value in pose]
+assert len(pose) == 6 and all(math.isfinite(value) for value in pose)
+print(*pose)
+START_POSE
+    ) || fail "地图 metadata.json 里的 start_pose 无效"
+    read -r -a initial <<<"$values"
+    say "从地图记录的起点开始定位：机器人应站在建图时的出发点，朝向相同。"
+fi
 if ((${#initial[@]} == 0)); then
     initializer="$(ros2 pkg prefix open3d_loc)/lib/open3d_loc/global_initialize"
     [[ -x "$initializer" ]] || fail "缺少自动重定位程序；请先重新构建 open3d_loc"
@@ -103,6 +123,7 @@ start_bg open3d ros2 launch "$repo/shared/localization.launch.py" \
     "repo:=$repo" "map_ply:=$map" real_robot:=true start_lio:=false use_sim_time:=false \
     "initial_x:=${initial[0]}" "initial_y:=${initial[1]}" "initial_z:=${initial[2]}" \
     "initial_roll:=${initial[3]}" "initial_pitch:=${initial[4]}" "initial_yaw:=${initial[5]}"
-wait_ready localized --seconds 75
+wait_ready localized --seconds 75 ||
+    fail "定位没有成功。确认机器人站在建图时的出发点、朝向相同；不在起点时加 --search"
 say "定位成功，map → body 持续更新。"
 session_wait

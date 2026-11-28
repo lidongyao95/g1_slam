@@ -6,13 +6,14 @@ source "$repo/robot/live_env.sh"
 
 usage() {
     cat <<'USAGE'
-用法：./g1_slam robot nav 地图名 [--plan-only] [--port 18081]
+用法：./g1_slam robot nav 地图名 [--plan-only] [--search] [--port 18081]
 
-自动完成定位、启动 Nav2 和导航网页。定位期间保持机器人静止。
+自动完成定位、启动 Nav2 和导航网页。开始前把机器人放在建图时的出发点，朝向相同，并保持静止。
 网页里点目标 → 规划路径 → 开始实机导航；“取消并停车”随时终止。
 开始导航前，机器人要处于运控模式 501（./g1_slam robot fsm get 查看）。
 
 --plan-only  只规划路径，不让机器人走。
+--search     机器人不在出发点时用：在整张地图里搜索它的位置（一两分钟）。迷宫里不可靠。
 Ctrl+C 结束定位、Nav2 和网页。
 USAGE
 }
@@ -24,12 +25,14 @@ shift
 map="$map_dir/map.yaml"
 port=18081
 mode=real
+search=()
 sdk="$G1_DATA/bin/g1_navigation_sdk"
 interface=${G1_ROBOT_INTERFACE:-eth0}
 while (($#)); do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --plan-only) mode=plan; shift ;;
+        --search) search=(--search); shift ;;
         --port) need_args 2 "$#" "$1"; port=$2; shift 2 ;;
         *) usage_error "未知参数 $1" ;;
     esac
@@ -84,8 +87,8 @@ nav_graph_empty || fail "已有 Nav2 在运行；先结束上一次导航"
 if probe localized --seconds 3 >/dev/null 2>&1; then
     say "定位已在运行，直接使用。"
 else
-    say "正在定位：保持机器人静止，最长约 4 分钟。进度见 $run_dir/localization.log"
-    start_bg localization "$repo/robot/localize.sh" localize --map "$map_dir/map.ply"
+    say "正在定位：保持机器人静止。进度见 $run_dir/localization.log"
+    start_bg localization "$repo/robot/localize.sh" localize --map "$map_dir/map.ply" "${search[@]}"
     deadline=$((SECONDS + 260))
     until probe localized --seconds 5 >/dev/null 2>&1; do
         assert_running
