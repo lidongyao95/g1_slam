@@ -6,6 +6,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
+| `plan.md` | 开发计划、要求清单、进度和实测数据（这一份是最新的） |
 | `g1_real_robot_slam_pc2_b300_guide.md` | 在一台全新 PC2 上安装 Foxy、Nav2、ARM 版 Open3D 的完整过程 |
 | `g1_pc2_live_nav_web_runbook.md` | 导航网页的现场运行记录 |
 | `inverted_mid360.md` | 倒装 MID-360 雷达的处理 |

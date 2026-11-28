@@ -28,7 +28,7 @@ class Recorder:
         self.chase = mujoco.MjvCamera()
         self.chase.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         self.chase.trackbodyid = robot_body
-        self.chase.distance, self.chase.elevation, self.chase.azimuth = 4.2, -32., 140.
+        self.chase.distance, self.chase.elevation, self.chase.azimuth = 3.4, -60., 135.
         x0, x1, y0, y1 = scene.floor
         self.above = mujoco.MjvCamera()
         self.above.type = mujoco.mjtCamera.mjCAMERA_FREE
