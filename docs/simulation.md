@@ -77,7 +77,18 @@
 
 `--actors` 选一组安排好的人和物体：`door`（有人在门口站一会儿再走开）、`door-forever`（一直站着）、`box-door`、`table-door`、`panel-door`（门口放箱子、圆桌、挡板）、`corridor`（有人在走廊里来回走）、`crossing`（有人反复横穿走廊）、`gallery`（走廊里人、箱子、圆桌、挡板各一个）。
 
-`--detector` 让机器人用雷达分辨挡路的是什么。是人就原地等，最多等一分钟；是箱子、圆桌或挡板就观察几秒后放弃，并说明原因。真机上不做这种识别；如果要做，可以用 G1 的相机配合 YOLO。
+`--detector` 让机器人用雷达分辨挡路的是什么。是人就走到跟前等，最多等一分钟；是箱子、圆桌或挡板就观察几秒后放弃，并说明原因。真机上不做这种识别；如果要做，可以用 G1 的相机配合 YOLO。
+
+**广场上人来人往：**
+
+```bash
+./g1_slam sim map --scene plaza --gantry
+./g1_slam sim nav --scene plaza --goal across --actors crowd --truth-objects
+```
+
+`crowd` 是十个人在广场上来回走；`ambush` 是两个人算好时间横穿机器人的路线，而且不看路。机器人会预判走动的人两三秒后的位置：会撞上就减速让人先过、停下或横移。想看没有预判时的样子，加 `--params tests/scenarios/no_prediction.yaml`。
+
+`--truth-objects` 由仿真器直接告诉机器人 6 米内的人在哪；换成 `--detector` 就是用雷达自己识别，位置没那么准，避让效果差一些。
 
 **录一段视频：**
 

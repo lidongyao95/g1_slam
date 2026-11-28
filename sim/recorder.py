@@ -106,7 +106,7 @@ LEGEND = [((200, 208, 224), '地图里有的墙和家具', 'on the map'),
 
 # The behavior tree's messages (shared/nav/navigate.xml), for the caption.
 STATUS = {'walking to the goal': '正在走向目标',
-          'a person is in the only way through; waiting': '唯一的路上有人，原地等待',
+          'a person is in the only way through; waiting': '唯一的路上有人，走到跟前等待',
           'something is in the only way through; watching whether it moves': '唯一的路被挡住，观察它会不会动',
           'giving up: something that will not move is in the only way through': '放弃：唯一的路被不会动的东西挡住',
           'giving up: the way is blocked and there is no other route': '放弃：路被挡住，没有别的路线',
