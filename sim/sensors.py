@@ -59,16 +59,22 @@ def generate(scene, path, fixed_obstacles=(), moving=False, movers=()):
         x, y = mover.stops[0][:2]
         body = ET.SubElement(world, 'body', name=f'mover_{index}', mocap='true',
                              pos=f'{x} {y} {mover.height / 2}')
+        half_x, half_y = mover.half_extent
         if mover.kind == 'person':
             ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='cylinder',
-                          size=f'{mover.half_size} {mover.height / 2 - .12}', pos='0 0 -.12',
+                          size=f'{half_x} {mover.height / 2 - .12}', pos='0 0 -.12',
                           rgba='.2 .55 1 1', group='2')
             ET.SubElement(body, 'geom', name=f'mover_{index}_head', type='sphere', size='.12',
                           pos=f'0 0 {mover.height / 2 - .12}', rgba='.95 .8 .7 1', group='2')
+        elif mover.kind == 'table':      # a round top on a central leg
+            ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='cylinder',
+                          size=f'{half_x} .02', pos=f'0 0 {mover.height / 2 - .02}', rgba='.5 .35 .2 1', group='2')
+            ET.SubElement(body, 'geom', name=f'mover_{index}_leg', type='cylinder',
+                          size=f'.05 {mover.height / 2 - .02}', pos='0 0 -.02', rgba='.3 .3 .3 1', group='2')
         else:
+            colour = '.93 .72 .3 1' if mover.kind == 'panel' else '.85 .45 .1 1'
             ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='box',
-                          size=f'{mover.half_size} {mover.half_size} {mover.height / 2}',
-                          rgba='.85 .45 .1 1', group='2')
+                          size=f'{half_x} {half_y} {mover.height / 2}', rgba=colour, group='2')
     ET.SubElement(world, 'body', name='support', mocap='true', pos='0 0 .793')
     eq = ET.SubElement(root, 'equality')
     ET.SubElement(eq, 'weld', body1='support', body2='pelvis', solref='.004 1')

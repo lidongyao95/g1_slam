@@ -81,6 +81,9 @@ def office():
         'box-door': [Mover('box', [(11, 5.5, 0)], name='parcel')],
         # Someone stands in the passage between rooms A and B; the corridor is another way round.
         'passage': [Mover('person', [(7, 1.7, 0)], name='colleague')],
+        # One of each kind of thing along the corridor, for testing what the lidar makes of them.
+        'gallery': [Mover('person', [(4.5, 5.0, 0)], name='person'), Mover('box', [(6.5, 3.95, 0)], name='box'),
+                    Mover('table', [(8.5, 5.0, 0)], name='table'), Mover('panel', [(10.5, 3.9, 0)], name='panel')],
         # Someone paces up and down the corridor.
         'corridor': [Mover('person', [(4, 4.5, 2), (10, 4.5, 2)], speed=.6, loop=True, name='walker')],
     }

@@ -10,20 +10,28 @@ from dataclasses import dataclass
 
 @dataclass
 class Mover:
-    kind: str            # 'person' or 'box'
+    kind: str            # 'person', 'box', 'panel' or 'table'
     stops: list          # (x, y, seconds to wait there)
     speed: float = 0.8   # walking speed between stops, m/s
     loop: bool = False   # go back to the first stop after the last one
     name: str = ''
 
+    # Half extents along x and y, and height, of each kind (m). People and tables are round.
+    SHAPES = {'person': (0.22, 0.22, 1.7), 'box': (0.35, 0.35, 0.75),
+              'panel': (0.5, 0.02, 0.8), 'table': (0.45, 0.45, 0.75)}
+
     @property
-    def half_size(self):
-        """Half the width of the floor area it covers, in metres."""
-        return 0.22 if self.kind == 'person' else 0.35
+    def half_extent(self):
+        """Half the floor area it covers, along x and along y, in metres."""
+        return self.SHAPES[self.kind][:2]
+
+    @property
+    def round(self):
+        return self.kind in ('person', 'table')
 
     @property
     def height(self):
-        return 1.7 if self.kind == 'person' else 0.75
+        return self.SHAPES[self.kind][2]
 
     def position(self, elapsed):
         """Where it is `elapsed` seconds after the script started (None before the start)."""

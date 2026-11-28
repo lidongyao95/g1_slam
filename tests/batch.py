@@ -142,6 +142,16 @@ def summarise(finished):
         if brushes:
             line += f'   brushed {brushes}'
         lines.append(line)
+        # How often each true kind of object was named correctly by the detector.
+        naming = {}
+        for entry in entries:
+            for kind, counts in (entry['result'].get('naming') or {}).items():
+                for called, count in counts.items():
+                    naming.setdefault(kind, {})[called] = naming.setdefault(kind, {}).get(called, 0) + count
+        for kind, counts in naming.items():
+            total = sum(counts.values())
+            share = ', '.join(f'{called} {100 * count // total}%' for called, count in sorted(counts.items(), key=lambda item: -item[1]))
+            lines.append(f'    {kind:8s} named: {share}')
     return lines
 
 

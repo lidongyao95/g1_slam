@@ -22,7 +22,7 @@ sudo apt install -y \
   ros-humble-navigation2 ros-humble-nav2-bringup ros-humble-nav2-mppi-controller \
   ros-humble-pcl-ros ros-humble-pcl-conversions \
   python3-colcon-common-extensions python3-venv python3-pip python3-pytest \
-  python3-numpy python3-opencv \
+  python3-numpy python3-scipy python3-opencv \
   build-essential cmake git libeigen3-dev libpcl-dev libyaml-cpp-dev libboost-all-dev \
   libfmt-dev libglfw3-dev libglew-dev libegl1 \
   libspirv-cross-c-shared0 libmeshoptimizer1d libtinyexr1d libastcenc1d

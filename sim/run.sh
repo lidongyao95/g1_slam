@@ -235,6 +235,8 @@ run_navigation() {
             "initial_x:=$initial_x" "initial_y:=$initial_y" "initial_z:=$initial_z" "initial_yaw:=$initial_yaw"
         wait_ready localized --frame base_footprint --seconds 75
         stand_up
+        # Names what the lidar sees that is not on the map: person, panel, table, box.
+        start_bg detector "$sim/start.sh" detector --map-dir "$map_dir"
     fi
     local profile_arg=()
     [[ "$profile" == base ]] || profile_arg=("profile:=$profile")

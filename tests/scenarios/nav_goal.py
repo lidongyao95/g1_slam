@@ -17,6 +17,7 @@ from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry, Path as RosPath
 from std_msgs.msg import String, Bool, Float32, Float32MultiArray
 from std_srvs.srv import Trigger, SetBool
+from visualization_msgs.msg import MarkerArray
 from tf2_ros import Buffer, TransformListener
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -49,9 +50,23 @@ class Probe(Node):
   self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[];self.closest=None
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
+  # What the detector called each true object: {true kind: {reported kind: count}}.
+  self.truth_objects=[];self.naming={}
+  self.create_subscription(MarkerArray,'/g1_sim/objects',lambda m:setattr(self,'truth_objects',m.markers),10)
+  self.create_subscription(MarkerArray,'/g1/objects',self.on_objects,10)
   self.guard={}   # how often the proximity reflex stepped in, by what it said it was doing
   self.create_subscription(String,'/g1/guard_status',lambda m:self.guard.__setitem__(m.data,self.guard.get(m.data,0)+1),50)
   self.create_subscription(Float32,'/g1_sim/realtime_ratio',lambda m:self.pace.append(m.data),10)
+ def on_objects(self,m):
+  if not self.trace or self.trace[-1][8] is None:return
+  x,y=self.trace[-1][8:10]
+  for truth in self.truth_objects:
+   tx,ty=truth.pose.position.x,truth.pose.position.y
+   if math.hypot(tx-x,ty-y)>5.:continue      # only things near enough to be seen well
+   near=[d for d in m.markers if math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)<.5]
+   called=min(near,key=lambda d:math.hypot(d.pose.position.x-tx,d.pose.position.y-ty)).ns if near else 'not seen'
+   counts=self.naming.setdefault(truth.ns,{})
+   counts[called]=counts.get(called,0)+1
  def on_clearance(self,m):
   gap,contacts=m.data[0],int(m.data[1])
   if self.contacts_at_start is None:return
@@ -205,6 +220,7 @@ def main():
   result['contact_steps']=n.contacts
   result['closest_at']=n.closest
   result['guard_commands']=n.guard
+  if n.naming:result['naming']=n.naming
   # A brush is a touch of at most 0.2 s (10 checks at 50 a second) that the robot walks on from.
   fell=n.lowest is not None and n.lowest<.55
   result['fell']=fell

@@ -3,7 +3,7 @@
 # so a second copy cannot start and later components can check their prerequisites.
 set -e
 source "$(dirname -- "${BASH_SOURCE[0]}")/../shared/env.sh"
-component=${1:?用法：start.sh simulator|lite|controller|mapping|localization|navigation [参数]}
+component=${1:?用法：start.sh simulator|lite|controller|mapping|localization|detector|navigation [参数]}
 shift
 lock() { printf '%s/.deps/walking-%s-%s.lock' "$G1_REPO" "$1" "$ROS_DOMAIN_ID"; }
 hold() {
@@ -55,6 +55,9 @@ case "$component" in
         flock -n 8 || { echo 'localization 已在运行' >&2; exit 1; }
         require sim controller
         exec ros2 launch "$G1_REPO/shared/localization.launch.py" "repo:=$G1_REPO" "$@" ;;
+    detector)
+        require sim
+        exec /usr/bin/python3 "$G1_REPO/sim/object_detector.py" "$@" ;;
     navigation)
         hold navigation
         require sim controller localization
