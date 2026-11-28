@@ -24,7 +24,6 @@
 #include "nav2_core/exceptions.hpp"
 #include "nav2_costmap_2d/cost_values.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
-#include "nav2_costmap_2d/inflation_layer.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "pluginlib/class_list_macros.hpp"
@@ -187,16 +186,17 @@ public:
   }
 
 private:
-  // The inflation layer's shape, needed to turn a cost back into a distance.
+  // The inflation layer's shape, needed to turn a cost back into a distance. Humble's layer
+  // has no getters, so the values are read from the costmap node's parameters.
   void readInflation()
   {
     inscribed_ = costmap_ros_->getLayeredCostmap()->getInscribedRadius();
-    for (auto & layer : *costmap_ros_->getLayeredCostmap()->getPlugins()) {
-      auto inflation = std::dynamic_pointer_cast<nav2_costmap_2d::InflationLayer>(layer);
-      if (inflation) {
-        decay_ = inflation->getCostScalingFactor();
-        inflation_radius_ = inflation->getInflationRadius();
-      }
+    rclcpp::Parameter value;
+    if (costmap_ros_->get_parameter("inflation_layer.cost_scaling_factor", value)) {
+      decay_ = value.as_double();
+    }
+    if (costmap_ros_->get_parameter("inflation_layer.inflation_radius", value)) {
+      inflation_radius_ = value.as_double();
     }
   }
 
