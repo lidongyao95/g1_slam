@@ -40,7 +40,7 @@
           <!-- Walk up to the person first and wait there, not wherever the robot noticed them. -->
           <ForceSuccess>
             <Sequence>
-              <PathUpToObject path="{route}" margin="0.7" keep="0.3" kinds="person" approach="{approach}"/>
+              <PathUpToObject path="{route}" margin="0.7" keep="0.8" kinds="person" approach="{approach}"/>
               <FollowPath path="{approach}" controller_id="FollowPath"/>
             </Sequence>
           </ForceSuccess>

@@ -219,8 +219,19 @@ public:
     subscription_ = listener_.node_->create_subscription<visualization_msgs::msg::MarkerArray>(
       "/g1/objects", 10,
       [this](visualization_msgs::msg::MarkerArray::SharedPtr message) {
-        // Keep the last sighting of each kind we care about: a person hidden for a moment is still there.
-        for (const auto & marker : message->markers) {last_[marker.ns] = marker;}
+        // Keep the last sighting of each object (a person hidden for a moment is still there)
+        // and where it was when first seen in the last few seconds, to tell standing from walking.
+        const double now = listener_.node_->now().seconds();
+        for (const auto & marker : message->markers) {
+          auto & seen = last_[marker.ns + "/" + std::to_string(marker.id)];
+          if (now - seen.since > 3.0 || seen.since == 0) {
+            seen.since = now;
+            seen.x0 = marker.pose.position.x;
+            seen.y0 = marker.pose.position.y;
+          }
+          seen.marker = marker;
+          seen.at = now;
+        }
       }, listener_.options());
   }
 
@@ -229,7 +240,7 @@ public:
     return {
       BT::InputPort<nav_msgs::msg::Path>("path", "The last route that was found"),
       BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
-      BT::InputPort<double>("keep", 0.3, "Stop this far before that place (m)"),
+      BT::InputPort<double>("keep", 0.8, "Stop this far before that place (m)"),
       BT::InputPort<std::string>("kinds", "person", "Classes of object to look for, comma-separated"),
       BT::OutputPort<nav_msgs::msg::Path>("approach", "The route up to the waiting place"),
     };
@@ -242,10 +253,11 @@ public:
     if (!getInput("path", path) || path.poses.size() < 2 || last_.empty()) {
       return BT::NodeStatus::FAILURE;
     }
-    double margin = 0.7, keep = 0.3;
+    double margin = 0.7, keep = 0.8;
     std::string kinds = "person";
     getInput("margin", margin);
     getInput("keep", keep);
+    const double now = listener_.node_->now().seconds();
     getInput("kinds", kinds);
     kinds = "," + kinds + ",";
     double x = 0, y = 0, yaw = 0;
@@ -261,11 +273,17 @@ public:
     for (size_t i = start; i < path.poses.size() && blocked == path.poses.size(); ++i) {
       const auto & p = path.poses[i].pose.position;
       for (const auto & entry : last_) {
-        const auto & marker = entry.second;
+        const auto & marker = entry.second.marker;
         if (kinds.find("," + marker.ns + ",") == std::string::npos) {continue;}
+        if (now - entry.second.at > 5.0) {continue;}       // not seen for a while: gone
         if (std::hypot(marker.pose.position.x - p.x, marker.pose.position.y - p.y) <=
           margin + marker.scale.x / 2)
         {
+          // Someone walking through is not someone to go and stand in front of: they
+          // would have to stop for the robot, and each would wait for the other.
+          if (std::hypot(marker.pose.position.x - entry.second.x0, marker.pose.position.y - entry.second.y0) > 0.3) {
+            return BT::NodeStatus::FAILURE;
+          }
           blocked = i;
           break;
         }
@@ -296,7 +314,12 @@ public:
 private:
   Listener listener_;
   rclcpp::Subscription<visualization_msgs::msg::MarkerArray>::SharedPtr subscription_;
-  std::map<std::string, visualization_msgs::msg::Marker> last_;
+  struct Seen
+  {
+    visualization_msgs::msg::Marker marker;
+    double at = 0, since = 0, x0 = 0, y0 = 0;
+  };
+  std::map<std::string, Seen> last_;
 };
 
 // SUCCESS while the branch it sits in has been ticked for less than `seconds` in a row.
