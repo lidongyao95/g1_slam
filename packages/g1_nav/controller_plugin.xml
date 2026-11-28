@@ -1,0 +1,5 @@
+<library path="g1_nav_controller">
+  <class type="g1_nav::CentringController" base_class_type="nav2_core::Controller">
+    <description>Follows the route through the middle of the free space, stepping sideways when needed.</description>
+  </class>
+</library>

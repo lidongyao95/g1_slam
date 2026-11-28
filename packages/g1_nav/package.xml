@@ -2,7 +2,7 @@
 <package format="3">
   <name>g1_nav</name>
   <version>0.1.0</version>
-  <description>Behavior tree nodes for the G1: wait for a person who blocks the only way, give up quickly on a blocked route, step away from a wall.</description>
+  <description>Navigation pieces written for the G1: a local controller that walks through the middle of the free space, and behavior tree nodes that wait for a person, give up quickly on a blocked route and step away from a wall.</description>
   <maintainer email="lidongyao95@users.noreply.github.com">lidongyao95</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
@@ -14,5 +14,13 @@
   <depend>visualization_msgs</depend>
   <depend>tf2_ros</depend>
   <depend>tf2_geometry_msgs</depend>
-  <export><build_type>ament_cmake</build_type></export>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>nav2_core</depend>
+  <depend>nav2_costmap_2d</depend>
+  <depend>nav2_util</depend>
+  <depend>pluginlib</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+    <nav2_core plugin="${prefix}/controller_plugin.xml"/>
+  </export>
 </package>

@@ -1,0 +1,12 @@
+# Makes the global planner cut corners on purpose, to test the local controller on its own.
+# The global costmap gets an inflation radius wider than half the corridor, so the middle of
+# the corridor is no longer the cheapest place and routes cross doorways diagonally, close to
+# the panel ends. The local costmap is left as it is. A good local controller still keeps
+# the body at least 5 cm from everything.
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        inflation_radius: 0.7
+        cost_scaling_factor: 4.0
