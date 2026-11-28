@@ -1,5 +1,6 @@
 // Behavior tree nodes for the G1.
 //
+//   RememberPath         keep the last route that was found
 //   PersonBlocksPath     is someone standing on the way we were going?
 //   Within               has this branch been running for less than a set time?
 //   Report               say on /g1/nav_status what the robot is doing and why
@@ -77,6 +78,32 @@ static bool robot_pose(
     return false;
   }
 }
+
+// Copies a route to another blackboard entry when it is not empty. The planner clears its
+// output when it fails, and the tree needs the last good route to see what is in the way.
+class RememberPath : public BT::SyncActionNode
+{
+public:
+  RememberPath(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::SyncActionNode(name, config) {}
+
+  static BT::PortsList providedPorts()
+  {
+    return {
+      BT::InputPort<nav_msgs::msg::Path>("path", "The route just planned"),
+      BT::OutputPort<nav_msgs::msg::Path>("remembered", "The last route that was not empty"),
+    };
+  }
+
+  BT::NodeStatus tick() override
+  {
+    nav_msgs::msg::Path path;
+    if (getInput("path", path) && !path.poses.empty()) {
+      setOutput("remembered", path);
+    }
+    return BT::NodeStatus::SUCCESS;
+  }
+};
 
 // SUCCESS when an object of class `kind` stands within `margin` of the path, no further
 // than `lookahead` metres ahead of the robot along it.
@@ -332,6 +359,7 @@ private:
 
 BT_REGISTER_NODES(factory)
 {
+  factory.registerNodeType<g1_nav::RememberPath>("RememberPath");
   factory.registerNodeType<g1_nav::PersonBlocksPath>("PersonBlocksPath");
   factory.registerNodeType<g1_nav::Within>("Within");
   factory.registerNodeType<g1_nav::Report>("Report");

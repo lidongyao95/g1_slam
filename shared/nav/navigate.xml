@@ -18,7 +18,10 @@
     <RecoveryNode number_of_retries="100000" name="NavigateOrRecover">
       <PipelineSequence name="Navigate">
         <RateController hz="1.0">
-          <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+          <Sequence>
+            <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+            <RememberPath path="{path}" remembered="{route}"/>
+          </Sequence>
         </RateController>
         <Sequence>
           <Report message="walking to the goal"/>
@@ -28,7 +31,7 @@
       <ReactiveFallback name="Recover">
         <GoalUpdated/>
         <Sequence name="WaitForPerson">
-          <PersonBlocksPath path="{path}" lookahead="100.0" margin="0.7" kind="person"/>
+          <PersonBlocksPath path="{route}" lookahead="100.0" margin="0.7" kind="person"/>
           <Within seconds="60.0" idle_reset="5.0"/>
           <Report message="a person is in the only way through; waiting"/>
           <Wait wait_duration="1.0"/>
