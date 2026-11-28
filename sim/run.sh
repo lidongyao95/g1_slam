@@ -219,7 +219,7 @@ run_navigation() {
         local status=0
         /usr/bin/python3 "$repo/tests/scenarios/nav_goal.py" "${goal[@]}" "${test_options[@]}" --keep-nav \
             --output "$run_dir/nav_goal.json" 2>&1 | tee "$run_dir/nav_goal.log" || status=$?
-        /usr/bin/python3 "$repo/tests/scenarios/plot_run.py" "$run_dir/nav_goal.json" "$map_dir" "$run_dir/run.png" \
+        "$repo/.deps/venv/bin/python" "$repo/tests/scenarios/plot_run.py" "$run_dir/nav_goal.json" "$map_dir" "$run_dir/run.png" \
             >/dev/null 2>"$run_dir/plot.log" || say "没有画出轨迹图，见 plot.log"
         ((status == 0)) || fail "目标没有按预期完成，查看 nav_goal.log 和 nav_goal.json"
         say "目标完成，结果在 $run_dir/nav_goal.json，轨迹图 $run_dir/run.png"
@@ -233,7 +233,7 @@ finish_recording() {
     [[ -n "$record" ]] || return 0
     stop_owned
     pids=()
-    /usr/bin/python3 "$repo/tests/scenarios/plot_run.py" --stills "$run_dir/frames" >"$run_dir/video.log" 2>&1 || true
+    "$repo/.deps/venv/bin/python" "$repo/tests/scenarios/plot_run.py" --stills "$run_dir/frames" >"$run_dir/video.log" 2>&1 || true
     if [[ -s "$run_dir/frames/video.mp4" ]]; then say "录像 $run_dir/frames/video.mp4"; else say "没有生成录像（需要 ffmpeg），截图在 $run_dir/frames/"; fi
 }
 

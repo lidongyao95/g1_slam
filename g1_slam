@@ -4,6 +4,10 @@ set -e
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Packages installed with `pip install --user` shadow the ROS system Python.
 export PYTHONNOUSERSITE=1
+# On machines without sudo, extra system packages live in .deps/overlay (see shared/overlay.sh).
+if [[ -d "$repo/.deps/overlay" && -z "${G1_OVERLAY:-}" ]]; then
+    exec "$repo/shared/overlay.sh" run "$0" "$@"
+fi
 
 usage() {
     cat <<'EOF'

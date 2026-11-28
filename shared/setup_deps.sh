@@ -72,6 +72,8 @@ python_packages_ok() {
     "$VENV/bin/python" - <<'PY'
 import mujoco
 import numpy
+import matplotlib
+import yaml
 assert mujoco.__version__ == "3.5.0", mujoco.__version__
 assert numpy.__version__ == "1.26.4", numpy.__version__
 PY
@@ -89,11 +91,13 @@ if [[ ! -x "$VENV/bin/python" ]]; then
 fi
 
 if ! python_packages_ok >/dev/null 2>&1; then
+    packages=('mujoco==3.5.0' 'numpy==1.26.4' 'matplotlib<3.9' 'pyyaml')
     if "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
-        "$VENV/bin/python" -m pip install --upgrade pip
-        "$VENV/bin/python" -m pip install 'mujoco==3.5.0' 'numpy==1.26.4'
+        # Fall back to a mirror inside China when the default index is unreachable.
+        "$VENV/bin/python" -m pip install --timeout 20 "${packages[@]}" ||
+            "$VENV/bin/python" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple "${packages[@]}"
     elif command -v uv >/dev/null 2>&1; then
-        uv pip install --python "$VENV/bin/python" 'mujoco==3.5.0' 'numpy==1.26.4'
+        uv pip install --python "$VENV/bin/python" "${packages[@]}"
     else
         echo "pip and uv are unavailable; install python3-venv or uv" >&2
         exit 1
