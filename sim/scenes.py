@@ -123,7 +123,7 @@ def office():
         # Someone paces up and down the corridor.
         'corridor': [Mover('person', [(4, 4.5, 2), (10, 4.5, 2)], speed=.6, loop=True, name='walker')],
         # Someone keeps crossing the corridor, from the door of room D to the door of room B.
-        'crossing': [Mover('person', [(11, 6.3, 1), (11, 2.7, 1)], speed=.8, loop=True, name='crosser')],
+        'crossing': [Mover('person', [(11, 6.3, 4), (11, 2.7, 4)], speed=.8, loop=True, name='crosser')],
     }
     return Scene('office', boxes, (0, 14, 0, 9), start=(1.5, 1.5, 0.),
                  goals={'b': (12, 1.5), 'c': (1.5, 7.5), 'd': (12, 7.5), 'corridor': (13, 4.5)},

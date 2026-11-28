@@ -146,7 +146,19 @@ class LiteSim(Node):
         offset = np.abs(position - rectangles[:, :2]) - rectangles[:, 2:4]
         outside = np.linalg.norm(np.maximum(offset, 0.), axis=1)
         inside = np.minimum(offset.max(axis=1), 0.)
-        return float((outside + inside).min()) - BODY_RADIUS
+        nearest = float((outside + inside).min())
+        # People and tables are round. `rectangles` holds their bounding squares (the lidar
+        # rays use those); for the body, measure to the disc, or the robot would be said to
+        # touch a corner that is not there.
+        if self.cast:
+            movers = len(self.cast.movers)
+            plain = np.ones(len(rectangles), dtype=bool)
+            for index, mover in enumerate(self.cast.movers):
+                plain[len(rectangles) - movers + index] = not mover.round
+            nearest = float((outside + inside)[plain].min())
+            for x, y, radius in self.cast.discs(self.time):
+                nearest = min(nearest, float(np.hypot(position[0] - x, position[1] - y) - radius))
+        return nearest - BODY_RADIUS
 
     def move(self):
         fresh = self.nav_enabled and self.time - self.command_time < .3
