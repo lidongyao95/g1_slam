@@ -180,9 +180,16 @@ def launch_setup(context):
            '--ros-args','-p',f'use_sim_time:={str(use_sim_time).lower()}'],output='screen')
   actions.append(RegisterEventHandler(OnProcessExit(target_action=obstacle_input,on_exit=check_obstacle_input_exit)))
   actions.append(obstacle_input)
+ # A profile with a proximity_guard section routes velocity commands through that node,
+ # which keeps the robot off nearby obstacles (shared/nav/proximity_guard.py).
+ guard=mode=='full' and 'proximity_guard' in yaml.safe_load(Path(params).read_text())
+ if guard:
+  actions.append(ExecuteProcess(cmd=['/usr/bin/python3',str(repo/'shared/nav/proximity_guard.py'),
+                                     '--ros-args','--params-file',params],output='screen'))
+ simulated_output='cmd_vel_raw' if guard else 'cmd_vel_nav'
  for name in nodes:
   package,executable=PACKAGES[name]
-  remap=[('cmd_vel','/g1/navigation/cmd_vel' if mode=='real' else 'cmd_vel_nav')] if name in ('controller_server','behavior_server') else []
+  remap=[('cmd_vel','/g1/navigation/cmd_vel' if mode=='real' else simulated_output)] if name in ('controller_server','behavior_server') else []
   actions.append(Node(package=package,executable=executable,name=name,output='screen',
                       parameters=[params],remappings=remap))
  actions.append(Node(package='rviz2',executable='rviz2',name='g1_navigation_rviz',output='screen',

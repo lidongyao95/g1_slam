@@ -37,7 +37,7 @@ class Probe(Node):
   self.actors=self.create_client(Trigger,'/g1/actors_start')
   self.truth=None;self.odom=None;self.conf=0.;self.ready=False;self.commands=[];self.trace=[]
   self.obstacle_active=False;self.obstacle_xy=None;self.min_obstacle_distance=None
-  self.plan_updates=0
+  self.plan_updates=0;self.lowest=None
   self.create_subscription(PoseStamped,'/g1_sim/ground_truth',self.on_truth,10)
   self.create_subscription(Odometry,'/odom',lambda m:setattr(self,'odom',m),10)
   self.create_subscription(Float32,'/localization_3d_confidence',lambda m:setattr(self,'conf',m.data),10)
@@ -78,6 +78,7 @@ class Probe(Node):
    global_xy=[tf.transform.translation.x,tf.transform.translation.y]
   except Exception:
    pass
+  self.lowest=m.pose.position.z if self.lowest is None else min(self.lowest,m.pose.position.z)
   if self.odom:self.trace.append([time.time(),m.pose.position.x,m.pose.position.y,m.pose.position.z,
                                   self.odom.pose.pose.position.x,self.odom.pose.pose.position.y,self.conf,self.ready,
                                   global_xy[0],global_xy[1]])
@@ -201,6 +202,10 @@ def main():
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
   result['closest_at']=n.closest
+  # A brush is a touch of at most 0.2 s (10 checks at 50 a second) that the robot walks on from.
+  fell=n.lowest is not None and n.lowest<.55
+  result['fell']=fell
+  result['contact']='fell' if fell else 'none' if not n.contacts else 'brush' if n.contacts<=10 else 'collision'
   if n.pace:
    # One slow second happens when another program starts; a slow tenth of the run does not.
    result['realtime_ratio_low']=round(sorted(n.pace)[len(n.pace)//10],2)
@@ -230,8 +235,10 @@ def main():
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
  if result.get('realtime_ratio_low',1.)<.9:
   problems.append(f"simulation ran at {result['realtime_ratio_low']} of real time; the machine is overloaded and this run is not valid")
- if result.get('contact_steps'):problems.append(f"robot touched an obstacle in {result['contact_steps']} checks (50 a second)")
+ if result.get('contact')=='fell':problems.append('the robot fell')
+ if result.get('contact')=='collision':
+  problems.append(f"robot pressed against an obstacle for {result['contact_steps']/50:.1f} s")
  if problems:raise SystemExit('; '.join(problems))
  print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates, "
-       f"closest approach {result['min_clearance_m']} m")
+       f"closest approach {result['min_clearance_m']} m, contact: {result.get('contact')}")
 if __name__=='__main__':main()

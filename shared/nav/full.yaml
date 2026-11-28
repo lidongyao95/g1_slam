@@ -115,7 +115,7 @@ local_costmap:
   local_costmap:
     ros__parameters:
       update_frequency: 10.0
-      publish_frequency: 5.0
+      publish_frequency: 10.0
       width: 6
       height: 6
       footprint: null
@@ -156,3 +156,15 @@ bt_navigator:
     default_nav_to_pose_bt_xml: shared/nav/navigate.xml
     extra_plugin_lib_names:
     - g1_nav_bt_nodes
+
+# Reflex that keeps the body off obstacles (shared/nav/proximity_guard.py). Gaps are measured
+# from the edge of the body. Remove this section to send commands straight to the robot.
+proximity_guard:
+  ros__parameters:
+    body_half_width: 0.29
+    safe_gap: 0.15        # start reacting
+    stop_gap: 0.05        # no motion towards the obstacle at all
+    push_speed: 0.2       # largest speed added to step away
+    turn_limit: 0.3       # share of the turn rate kept when at stop_gap
+    stuck_seconds: 1.0    # commanded but not moving for this long counts as leaning on something
+    retreat_seconds: 1.0
