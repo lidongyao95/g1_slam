@@ -15,10 +15,12 @@ objects, and each object is named from its shape:
 
 The result goes out on /g1/objects, which is what the behavior tree reads.
 
-Two things make up for what one scan cannot show:
+Three things make up for what one scan cannot show:
 
   - The clouds of the last second are used together. A single scan puts only a
     handful of points on a person eight metres away and one line across a table top.
+  - Each object keeps everything that has been seen of it while it stood still, so its
+    outline fills in as the robot walks past and sees more sides.
   - Objects are remembered for a while after they drop out of view, and their
     outlines are published as points on /g1/object_cloud for the costmaps. The lidar
     sits high and cannot see a low object right beside the robot; without this the
@@ -36,7 +38,10 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull, QhullError
 
 CELL = 0.08          # grid used to group points into objects (m)
-MAP_MARGIN = 0.15    # points this close to a wall on the map belong to the wall (m)
+MAP_MARGIN = 0.12    # points this close to a wall on the map belong to the wall (m) ...
+MARGIN_PER_METRE = 0.025  # ... plus this much per metre from the lidar: a 1.4 degree error in
+                          # heading moves a point 14 cm at 8 m
+PATCH = 0.04         # size of the cells in which an object's seen surface is kept (m)
 WINDOW = 1.0         # seconds of lidar clouds used together
 MEMORY = 15.0        # seconds an object is remembered after it was last seen
 
@@ -117,37 +122,46 @@ class StaticMap:
             image = np.frombuffer(stream.read(), dtype=np.uint8).reshape(rows, width)[::-1]
         self.resolution = info['resolution']
         self.origin = np.array(info['origin'][:2])
-        reach = int(math.ceil(MAP_MARGIN / self.resolution))
-        self.occupied = ndimage.binary_dilation(image == 0, iterations=reach)
+        # Distance from every cell to the nearest wall cell on the map, in metres.
+        self.to_wall = ndimage.distance_transform_edt(image != 0) * self.resolution
         self.floor = float(json.loads((map_dir / 'metadata.json').read_text())['floor_z'])
 
-    def new_points(self, xyz):
-        """Points between ankle and head height that the map does not explain."""
+    def new_points(self, xyz, sensor=None):
+        """Points between ankle and head height that the map does not explain.
+
+        `sensor` is the lidar's position; farther points need to be farther from a wall
+        to count, because a small error in heading shifts them more.
+        """
         height = xyz[:, 2] - self.floor
         keep = (height > 0.15) & (height < 1.9)
         cells = np.floor((xyz[:, :2] - self.origin) / self.resolution).astype(int)
-        inside = (cells[:, 0] >= 0) & (cells[:, 1] >= 0) & \
-                 (cells[:, 0] < self.occupied.shape[1]) & (cells[:, 1] < self.occupied.shape[0])
-        keep &= inside
-        keep[keep] &= ~self.occupied[cells[keep, 1], cells[keep, 0]]
+        keep &= (cells[:, 0] >= 0) & (cells[:, 1] >= 0) & \
+                (cells[:, 0] < self.to_wall.shape[1]) & (cells[:, 1] < self.to_wall.shape[0])
+        margin = np.full(len(xyz), MAP_MARGIN)
+        if sensor is not None:
+            margin += MARGIN_PER_METRE * np.hypot(xyz[:, 0] - sensor[0], xyz[:, 1] - sensor[1])
+        keep[keep] &= self.to_wall[cells[keep, 1], cells[keep, 0]] > margin[keep]
         return xyz[keep, :2], height[keep]
 
 
 class Tracks:
-    """Remembers each object: where it was first seen, where it is now and how big it is.
+    """Remembers each object: the surface seen of it so far, and whether it has walked.
 
-    An object that has travelled is a person. One that is out of view is kept for a
-    while, so the costmap does not lose it when the robot comes too close to see it.
+    While an object stands still, every new view adds to its remembered surface, so its
+    shape is measured from all sides seen so far. One whose latest view lies away from
+    where it was remembered has walked: it is a person, and its surface starts afresh.
+    One that is out of view is kept for a while, so the costmap does not lose it when the
+    robot comes too close to see it.
     """
 
     def __init__(self):
         self.items = {}
         self.next_id = 0
 
-    def update(self, shape, now):
-        """Match a seen object to a remembered one; returns its id and whether it has travelled."""
-        centre = shape['centre']
-        best, distance = None, 0.5
+    def update(self, xy, height, now):
+        """Add one seen object. Returns its id, its shape from all views, and whether it walked."""
+        centre = xy.mean(axis=0)
+        best, distance = None, 0.6
         for key, item in self.items.items():
             d = float(np.hypot(*(centre - item['centre'])))
             if d < distance:
@@ -155,14 +169,28 @@ class Tracks:
         if best is None:
             best = self.next_id
             self.next_id += 1
-            self.items[best] = dict(first=centre, kind=None)
+            self.items[best] = dict(surface={}, centre=centre, walked=False, journey=0.)
         item = self.items[best]
-        # A partly seen object's centre shifts as the robot walks round it, so only a clear
-        # journey by something person-sized counts as walking.
-        moved = float(np.hypot(*(centre - item['first']))) > 0.7 and shape['length'] <= 0.9
-        item.update(centre=centre, seen=now, length=shape['length'], width=shape['width'],
-                    height=shape['height'], moved=moved)
-        return best, moved
+        view = measure(xy, height)
+        patches = {}
+        for (cx, cy), h in zip(map(tuple, np.floor(xy / PATCH).astype(int)), height):
+            patches[(cx, cy)] = max(h, patches.get((cx, cy), 0.))
+        # Has it walked? Its latest view lies clear of everything remembered of it.
+        if item['surface']:
+            known = (np.array(list(item['surface'])) + .5) * PATCH
+            apart = np.hypot(known[:, 0] - centre[0], known[:, 1] - centre[1]).min()
+            if apart > 0.3 and view['length'] <= 0.9:
+                item['journey'] += float(np.hypot(*(centre - item['centre'])))
+                item['surface'] = {}
+                if item['journey'] > 0.5:
+                    item['walked'] = True
+        for key, h in patches.items():
+            item['surface'][key] = max(h, item['surface'].get(key, 0.))
+        cells = np.array(list(item['surface']))
+        heights = np.array(list(item['surface'].values()))
+        shape = measure((cells + .5) * PATCH, heights)
+        item.update(centre=shape['centre'], seen=now, shape=shape)
+        return best, shape, item['walked']
 
     def forget(self, now):
         # A person may walk off while unseen; do not keep a place for them for long.
@@ -170,17 +198,10 @@ class Tracks:
                       if now - item['seen'] < (2. if item.get('kind') == 'person' else MEMORY)}
 
     def outline_points(self, floor):
-        """Points filling each remembered object's footprint, for the costmaps."""
-        points = []
-        for item in self.items.values():
-            radius = max(item['length'], item['width']) / 2
-            steps = np.arange(-radius, radius + 1e-6, 0.05)
-            gx, gy = np.meshgrid(steps, steps)
-            inside = np.hypot(gx, gy) <= radius + 0.02
-            if item['width'] <= 0.15:        # a panel: its direction is not kept, so mark its centre line sparsely
-                inside &= np.abs(gy) < 0.03
-            points.append(np.column_stack([item['centre'][0] + gx[inside], item['centre'][1] + gy[inside],
-                                           np.full(inside.sum(), floor + 0.5)]))
+        """The remembered surface of every object, as points for the costmaps."""
+        points = [np.column_stack([(np.array(list(item['surface'])) + .5) * PATCH,
+                                   np.full(len(item['surface']), floor + 0.5)])
+                  for item in self.items.values() if item['surface']]
         return np.concatenate(points) if points else np.zeros((0, 3))
 
 
@@ -226,9 +247,9 @@ def main():
             return
         state['last'] = now
         message = MarkerArray()
-        for xy, height in group(*static.new_points(np.concatenate([cloud_points for _, cloud_points in recent]))):
-            shape = measure(xy, height)
-            key, moved = tracks.update(shape, now)
+        together = np.concatenate([cloud_points for _, cloud_points in recent])
+        for xy, height in group(*static.new_points(together, sensor=(t.x, t.y))):
+            key, shape, moved = tracks.update(xy, height, now)
             kind = classify(shape, moved)
             tracks.items[key]['kind'] = kind
             marker = Marker()

@@ -91,11 +91,14 @@ class Sensors(Node):
         self.truth = self.create_publisher(PoseStamped, '/g1_sim/ground_truth', 10)
         self.imu_site = self.model.site('imu').id
         self.base = self.model.body('pelvis').id
-        az, el = np.meshgrid(np.linspace(-np.pi, np.pi, 180, endpoint=False),
-                              np.deg2rad(np.linspace(-52, 25, 28)))
-        self.rays = np.ascontiguousarray(np.column_stack([
-            (np.cos(el)*np.cos(az)).ravel(), (np.cos(el)*np.sin(az)).ravel(),
-            np.sin(el).ravel()]))
+        # 240 directions round by 32 up and down, 7680 rays a scan. Each scan the whole pattern
+        # is shifted by a random fraction of its spacing, so over a second the rays cover the
+        # view far more finely than one scan does. The MID-360 on the robot does the same with
+        # its non-repeating scan pattern, at about 20000 points a scan.
+        self.ray_azimuth = np.linspace(-np.pi, np.pi, 240, endpoint=False)
+        self.ray_elevation = np.deg2rad(np.linspace(-52, 25, 32))
+        self.ray_random = np.random.default_rng(0)
+        self.rays = self.ray_pattern(0., 0.)
         # Scene geometry is in group 2, so the lidar never hits the robot's own body.
         self.groups = np.array([0, 0, 1, 0, 0, 0], dtype=np.uint8)
         self.next_scan = 0.
@@ -109,6 +112,12 @@ class Sensors(Node):
 
     def apply_control(self):
         raise NotImplementedError
+
+    def ray_pattern(self, azimuth_shift, elevation_shift):
+        """Unit vectors of the ray pattern in the lidar's frame, shifted by the given angles."""
+        az, el = np.meshgrid(self.ray_azimuth + azimuth_shift, self.ray_elevation + elevation_shift)
+        return np.ascontiguousarray(np.column_stack([
+            (np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()]))
 
     def cast_rays(self, origin, directions, geomids, distances):
         mujoco.mj_multiRay(self.model, self.data, origin, directions.ravel(),
@@ -133,6 +142,9 @@ class Sensors(Node):
             self.next_scan = self.data.time + .1
             rotation = self.data.site_xmat[self.imu_site].reshape(3, 3)
             origin = self.data.site_xpos[self.imu_site] + rotation @ np.array([0., 0., .45])
+            self.rays = self.ray_pattern(
+                self.ray_random.uniform(0, self.ray_azimuth[1] - self.ray_azimuth[0]),
+                self.ray_random.uniform(0, self.ray_elevation[1] - self.ray_elevation[0]))
             directions = np.ascontiguousarray(self.rays @ rotation.T)
             distances = np.empty(len(directions))
             geomids = np.empty(len(directions), dtype=np.int32)

@@ -76,5 +76,41 @@ class Grouping(unittest.TestCase):
         self.assertEqual(detector.group(points[:, :2], points[:, 2]), [])
 
 
+class Remembering(unittest.TestCase):
+    def test_views_from_two_sides_fill_in_a_box(self):
+        tracks = detector.Tracks()
+        front = block(.35, .35, .75)[600:]                 # only the face towards the lidar
+        back = front * [1., -1., 1.]                       # later, the opposite face
+        _, first, _ = tracks.update(front[:, :2], front[:, 2], 0.)
+        self.assertLess(first['width'], 0.15)              # one face alone looks like a panel
+        key, both, walked = tracks.update(back[:, :2], back[:, 2], 1.)
+        self.assertEqual(len(tracks.items), 1)
+        self.assertGreater(both['width'], 0.6)
+        self.assertFalse(walked)
+        self.assertEqual(detector.classify(both, walked), 'box')
+
+    def test_something_seen_in_a_new_place_each_time_has_walked(self):
+        tracks = detector.Tracks()
+        person = np.vstack([side(.22, .2, 1.6), disc(.12, 1.7, 60)])
+        walked = False
+        for step in range(6):
+            moved = person + [0.4 * step, 0., 0.]
+            _, _, walked = tracks.update(moved[:, :2], moved[:, 2], float(step))
+        self.assertTrue(walked)
+        self.assertEqual(len(tracks.items), 1)
+
+    def test_far_points_near_a_wall_are_left_to_the_map(self):
+        class Map(detector.StaticMap):
+            def __init__(self):
+                self.resolution, self.origin, self.floor = 0.05, np.array([0., 0.]), 0.
+                wall = np.ones((40, 200), dtype=bool)
+                wall[0] = False                            # a wall along y = 0
+                self.to_wall = detector.ndimage.distance_transform_edt(wall) * self.resolution
+        points = np.array([[1., 0.25, 1.], [9., 0.25, 1.]])   # both 22 cm from the wall
+        kept, _ = Map().new_points(points, sensor=(0., 0.25))
+        self.assertEqual(len(kept), 1)                     # the near one counts, the far one does not
+        self.assertAlmostEqual(kept[0][0], 1.)
+
+
 if __name__ == '__main__':
     unittest.main()
