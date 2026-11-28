@@ -28,7 +28,7 @@
       <ReactiveFallback name="Recover">
         <GoalUpdated/>
         <Sequence name="WaitForPerson">
-          <PersonBlocksPath path="{path}" lookahead="6.0" margin="0.7" kind="person"/>
+          <PersonBlocksPath path="{path}" lookahead="100.0" margin="0.7" kind="person"/>
           <Within seconds="60.0" idle_reset="5.0"/>
           <Report message="a person is in the only way through; waiting"/>
           <Wait wait_duration="1.0"/>

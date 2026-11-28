@@ -98,7 +98,7 @@ public:
   {
     return {
       BT::InputPort<nav_msgs::msg::Path>("path", "The last route that was found"),
-      BT::InputPort<double>("lookahead", 6.0, "How far ahead along the route to look (m)"),
+      BT::InputPort<double>("lookahead", 100.0, "How far ahead along the route to look (m)"),
       BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
       BT::InputPort<std::string>("kind", "person", "Class of object to look for"),
     };
@@ -115,7 +115,7 @@ public:
     if ((listener_.node_->now() - received_).seconds() > 2.0) {
       return BT::NodeStatus::FAILURE;
     }
-    double lookahead = 6.0, margin = 0.7;
+    double lookahead = 100.0, margin = 0.7;
     std::string kind = "person";
     getInput("lookahead", lookahead);
     getInput("margin", margin);
