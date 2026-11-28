@@ -129,7 +129,7 @@ public:
       BT::InputPort<double>("lookahead", 100.0, "How far ahead along the route to look (m)"),
       BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
       BT::InputPort<std::string>("kinds", "person", "Classes of object to look for, comma-separated"),
-      BT::InputPort<double>("memory", 3.0, "Keep saying yes this long after it was last seen there (s)"),
+      BT::InputPort<double>("memory", 1.5, "Keep saying yes this long after it was last seen there (s)"),
     };
   }
 
@@ -137,7 +137,7 @@ public:
   // named a box for one cycle. One miss must not end the waiting.
   BT::NodeStatus tick() override
   {
-    double memory = 3.0;
+    double memory = 1.5;
     getInput("memory", memory);
     const auto now = listener_.node_->now();
     if (look() == BT::NodeStatus::SUCCESS) {
