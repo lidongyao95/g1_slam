@@ -92,14 +92,15 @@ class Sensors(Node):
         self.truth = self.create_publisher(PoseStamped, '/g1_sim/ground_truth', 10)
         self.imu_site = self.model.site('imu').id
         self.base = self.model.body('pelvis').id
-        # 240 directions round by 32 up and down, 7680 rays a scan. Each scan the whole pattern
-        # is shifted by a random fraction of its spacing, so over a second the rays cover the
-        # view far more finely than one scan does. The MID-360 on the robot does the same with
-        # its non-repeating scan pattern, at about 20000 points a scan.
-        # G1_LIDAR_RAYS=400x50 (round x up-and-down) and G1_LIDAR_SHIFT=0 change the pattern,
-        # for comparing densities.
-        around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '240x32').split('x'))
-        self.ray_shift = os.environ.get('G1_LIDAR_SHIFT', '1') != '0'
+        # 180 directions round by 28 up and down, 5040 rays a scan, the same every scan.
+        # The MID-360 on the robot gives about 20000 points a scan in a pattern that never
+        # repeats. G1_LIDAR_RAYS=400x50 (round x up-and-down) gives that density and
+        # G1_LIDAR_SHIFT=1 shifts the pattern by a random fraction of its spacing every scan.
+        # Ten simulations side by side still keep up with real time at that density, but maps
+        # built with it are different enough that the relocalization check no longer passes,
+        # and telling objects apart turned out not to need it.
+        around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '180x28').split('x'))
+        self.ray_shift = os.environ.get('G1_LIDAR_SHIFT', '0') == '1'
         self.ray_azimuth = np.linspace(-np.pi, np.pi, around, endpoint=False)
         self.ray_elevation = np.deg2rad(np.linspace(-52, 25, upward))
         self.ray_random = np.random.default_rng(0)
