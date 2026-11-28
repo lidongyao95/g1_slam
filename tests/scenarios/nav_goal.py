@@ -142,8 +142,11 @@ def main():
   g.pose.pose.position.x=args.x;g.pose.pose.position.y=args.y
   g.pose.pose.orientation.z=math.sin(args.yaw/2);g.pose.pose.orientation.w=math.cos(args.yaw/2)
   n.start_clearance()
-  sent=n.action.send_goal_async(g);started=len(n.trace);n.pace=[]
-  assert n.spin_until(lambda:sent.done(),5),'goal send timeout'
+  # The reply to a goal request is occasionally lost just after the servers come up; ask again.
+  for attempt in range(3):
+   sent=n.action.send_goal_async(g);started=len(n.trace);n.pace=[]
+   if n.spin_until(lambda:sent.done(),5):break
+  assert sent.done(),'goal send timeout'
   handle=sent.result();assert handle.accepted,'goal rejected'
   res=handle.get_result_async()
   if args.obstacle_after is not None:
