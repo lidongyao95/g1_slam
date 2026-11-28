@@ -15,12 +15,15 @@ objects, and each object is named from its shape:
 
 The result goes out on /g1/objects, which is what the behavior tree reads.
 
-Three things make up for what one scan cannot show:
+Four things make up for what one scan cannot show:
 
   - The clouds of the last second are used together. A single scan puts only a
     handful of points on a person eight metres away and one line across a table top.
   - Each object keeps everything that has been seen of it while it stood still, so its
     outline fills in as the robot walks past and sees more sides.
+  - Someone who is walking is expected to keep walking: the places they will reach in
+    the next two seconds are marked for the costmaps too, so the robot steps out of
+    the way before they arrive and not when they are in front of it.
   - Objects are remembered for a while after they drop out of view, and their
     outlines are published as points on /g1/object_cloud for the costmaps. The lidar
     sits high and cannot see a low object right beside the robot; without this the
@@ -245,11 +248,38 @@ class Tracks:
         self.items = {key: item for key, item in self.items.items()
                       if now - item['seen'] < (2. if item.get('kind') == 'person' else MEMORY)}
 
-    def outline_points(self, floor):
-        """The remembered surface of every object, as points for the costmaps."""
-        points = [np.column_stack([self.centres(item['surface']), np.full(len(item['surface']), floor + 0.5)])
-                  for item in self.items.values() if item['surface']]
-        return np.concatenate(points) if points else np.zeros((0, 3))
+    def velocity(self, key, now):
+        """Speed of a walking object along x and y (m/s), from where it was seen over the last second."""
+        item = self.items[key]
+        recent = [entry for entry in item.get('trail', []) if now - entry[0] < 1.2]
+        item['velocity'] = (0., 0.)
+        if item['walked'] and len(recent) >= 4 and recent[-1][0] - recent[0][0] >= 0.6:
+            span = recent[-1][0] - recent[0][0]
+            vx, vy = (recent[-1][1] - recent[0][1]) / span, (recent[-1][2] - recent[0][2]) / span
+            if 0.2 < math.hypot(vx, vy) < 2.:
+                item['velocity'] = (vx, vy)
+        return item['velocity']
+
+    def outline_points(self, floor, now=0., predict=0.):
+        """Points for the costmaps: the remembered surface of every object, and for one
+        that is walking, where it will be over the next `predict` seconds if it keeps going."""
+        points = []
+        for item in self.items.values():
+            cells = item['surface']
+            if item['walked']:      # where it is now, not the trail it left
+                cells = [cell for cell, (_, last) in cells.items() if now - last < 0.5]
+            if not cells:
+                continue
+            here = self.centres(cells)
+            points.append(here)
+            vx, vy = item.get('velocity', (0., 0.))
+            if predict and (vx or vy):
+                for ahead in np.arange(0.4, predict + 1e-6, 0.4):
+                    points.append(here + [vx * ahead, vy * ahead])
+        if not points:
+            return np.zeros((0, 3))
+        points = np.concatenate(points)
+        return np.column_stack([points, np.full(len(points), floor + 0.5)])
 
 
 def main():
@@ -267,6 +297,8 @@ def main():
                         default=os.environ.get('G1_DETECTOR_PERSON', 'both'),
                         help="what makes a person: its shape, having moved, or either. 'motion' also "
                              'counts shifting about on the spot (experimental)')
+    parser.add_argument('--predict', type=float, default=float(os.environ.get('G1_DETECTOR_PREDICT', '2.0')),
+                        help='seconds ahead that a walking person is expected to keep walking; 0 turns it off')
     args = parser.parse_args()
     static = StaticMap(args.map_dir)
     rclpy.init(args=[])
@@ -322,6 +354,7 @@ def main():
                                 np.concatenate([height for _, _, height in recent])):
             key, shape, moved = tracks.update(xy, height, now)
             restless = tracks.restlessness(key, fresh, now)
+            tracks.velocity(key, now)
             if standing and restless is not None and args.person_by == 'motion':
                 moved = tracks.alive(key, restless > RESTLESS) or moved
             kind = classify(shape, moved, args.person_by)
@@ -340,7 +373,7 @@ def main():
             message.markers.append(marker)
         tracks.forget(now)
         publisher.publish(message)
-        remembered = tracks.outline_points(static.floor).astype('<f4')
+        remembered = tracks.outline_points(static.floor, now, args.predict).astype('<f4')
         outline = PointCloud2()
         outline.header.stamp, outline.header.frame_id = cloud.header.stamp, 'map'
         outline.height, outline.width = 1, len(remembered)

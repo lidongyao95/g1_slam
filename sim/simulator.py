@@ -317,6 +317,8 @@ def main():
                           scene_map.read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.})
         node.create_subscription(PlanMsg,'/plan',lambda m:recorder.set_plan(
             [(p.pose.position.x,p.pose.position.y) for p in m.poses]),1)
+        from std_msgs.msg import String
+        node.create_subscription(String,'/g1/nav_status',lambda m:recorder.set_status(m.data),10)
     viewer=None
     if not args.headless:
         import mujoco.viewer

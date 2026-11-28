@@ -69,11 +69,11 @@ def generate(scene, path, fixed_obstacles=(), moving=False, movers=()):
                           pos=f'0 0 {mover.height / 2 - .12}', rgba='.95 .8 .7 1', group='2')
         elif mover.kind == 'table':      # a round top on a central leg
             ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='cylinder',
-                          size=f'{half_x} .02', pos=f'0 0 {mover.height / 2 - .02}', rgba='.5 .35 .2 1', group='2')
+                          size=f'{half_x} .02', pos=f'0 0 {mover.height / 2 - .02}', rgba='.9 .25 .12 1', group='2')
             ET.SubElement(body, 'geom', name=f'mover_{index}_leg', type='cylinder',
-                          size=f'.05 {mover.height / 2 - .02}', pos='0 0 -.02', rgba='.3 .3 .3 1', group='2')
+                          size=f'.05 {mover.height / 2 - .02}', pos='0 0 -.02', rgba='.7 .2 .1 1', group='2')
         else:
-            colour = '.93 .72 .3 1' if mover.kind == 'panel' else '.85 .45 .1 1'
+            colour = '.9 .25 .12 1'      # red: it was not there when the map was made
             ET.SubElement(body, 'geom', name=f'mover_{index}_geom', type='box',
                           size=f'{half_x} {half_y} {mover.height / 2}', rgba=colour, group='2')
     ET.SubElement(world, 'body', name='support', mocap='true', pos='0 0 .793')
