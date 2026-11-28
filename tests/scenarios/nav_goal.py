@@ -191,7 +191,9 @@ def main():
   result['min_obstacle_distance_m']=n.min_obstacle_distance
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
-  if n.pace:result['realtime_ratio_min']=round(min(n.pace),2)
+  if n.pace:
+   # One slow second happens when another program starts; a slow tenth of the run does not.
+   result['realtime_ratio_low']=round(sorted(n.pace)[len(n.pace)//10],2)
   if n.clearances:result['median_clearance_m']=round(sorted(n.clearances)[len(n.clearances)//2],3)
   forward=sorted(abs(c[1]) for c in n.commands)
   if forward:
@@ -216,8 +218,8 @@ def main():
   problems.append(f"goal status {result.get('goal_status')}, expected {expected}")
  if args.obstacle_after is not None and not result.get('obstacle_added'):problems.append('obstacle was not added')
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
- if result.get('realtime_ratio_min',1.)<.9:
-  problems.append(f"simulation fell to {result['realtime_ratio_min']} of real time; the machine is overloaded and this run is not valid")
+ if result.get('realtime_ratio_low',1.)<.9:
+  problems.append(f"simulation ran at {result['realtime_ratio_low']} of real time; the machine is overloaded and this run is not valid")
  if result.get('contact_steps'):problems.append(f"robot touched an obstacle for {result['contact_steps']} simulation steps")
  if problems:raise SystemExit('; '.join(problems))
  print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates, "
