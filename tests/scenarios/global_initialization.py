@@ -33,7 +33,11 @@ def main():
     rng = np.random.RandomState(103)
     yaw = np.deg2rad(117)
     rotation = np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
-    translation = np.array([11., -8., .35])
+    # The scan's own origin (where the robot stands) lies inside the mapped area, as it does
+    # on a real robot. The search looks for the robot within the map's bounds; with an origin
+    # 13 m outside, the second copy in the ambiguity case lay beyond them and was only found
+    # when the random feature matching happened to hit it.
+    translation = np.array([3., -2., .35])
     source = (patch - translation) @ rotation
     expected = np.eye(4)
     expected[:3, :3] = rotation
