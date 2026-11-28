@@ -45,7 +45,7 @@ class Probe(Node):
   self.create_subscription(Bool,'/g1/obstacle_active',lambda m:setattr(self,'obstacle_active',m.data),10)
   self.create_subscription(PoseStamped,'/g1/obstacle_pose',self.on_obstacle,10)
   self.create_subscription(RosPath,'/plan',self.on_plan,10)
-  self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[]
+  self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[];self.closest=None
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
   self.create_subscription(Float32,'/g1_sim/realtime_ratio',lambda m:self.pace.append(m.data),10)
@@ -54,6 +54,10 @@ class Probe(Node):
   if self.contacts_at_start is None:return
   self.min_clearance=gap if self.min_clearance is None else min(self.min_clearance,gap)
   self.clearances.append(gap)
+  if self.truth and (self.closest is None or gap<self.closest[2]):
+   # Where the robot came closest, in the localized map frame when known.
+   at=self.trace[-1][8:10] if self.trace and self.trace[-1][8] is not None else [self.truth.pose.position.x,self.truth.pose.position.y]
+   self.closest=[at[0],at[1],gap]
   self.contacts=contacts-self.contacts_at_start
  def start_clearance(self):
   latest=[]
@@ -194,6 +198,7 @@ def main():
   result['min_obstacle_distance_m']=n.min_obstacle_distance
   result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
   result['contact_steps']=n.contacts
+  result['closest_at']=n.closest
   if n.pace:
    # One slow second happens when another program starts; a slow tenth of the run does not.
    result['realtime_ratio_low']=round(sorted(n.pace)[len(n.pace)//10],2)

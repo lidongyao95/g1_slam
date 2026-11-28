@@ -46,6 +46,9 @@ def plot(result_path, map_dir, out):
         xs, ys = [row[8] for row in rows], [row[9] for row in rows]
         axis.plot(xs, ys, color='#1f6feb', linewidth=2.2, label='walked path')
         axis.plot(xs[0], ys[0], 'o', color='#1f6feb', markersize=9, label='start')
+    if result.get('closest_at'):
+        cx, cy, gap = result['closest_at']
+        axis.plot(cx, cy, 'x', color='#bf8700', markersize=13, markeredgewidth=3, label=f'closest ({gap:.2f} m)')
     gx, gy = result['goal'][:2]
     axis.plot(gx, gy, '*', color='#d1242f', markersize=18, label='goal')
     facts = [f"status {'reached' if result.get('goal_succeeded') else result.get('goal_status')}"]
