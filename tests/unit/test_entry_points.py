@@ -13,9 +13,17 @@ TEXT_SUFFIXES = CODE_SUFFIXES + ('.txt', '.md')
 GUIDES = ('README.md', 'docs/setup.md', 'docs/simulation.md', 'docs/robot.md')
 
 
+GENERATED = ('.deps', '.git', 'build', 'install', 'log', 'sim/generated')
+
+
 def tracked():
-    names = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split('\n')
-    return [name for name in names if name]
+    """Project files: what git tracks, or every file outside generated folders in a plain copy."""
+    if (ROOT / '.git').exists():
+        names = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split('\n')
+        return [name for name in names if name]
+    names = (str(path.relative_to(ROOT)) for path in ROOT.rglob('*') if path.is_file())
+    return [name for name in names
+            if not name.startswith(GENERATED) and '__pycache__' not in name and '.pytest_cache' not in name]
 
 
 def references(text, candidates):
