@@ -109,6 +109,24 @@ class Remembering(unittest.TestCase):
         self.assertFalse(walked)
         self.assertEqual(detector.classify(shape, walked), 'person')
 
+    def test_restless_three_times_running_makes_it_alive(self):
+        tracks = detector.Tracks()
+        box = block(.35, .35, .75)
+        key, shape, _ = tracks.update(box[:, :2], box[:, 2], 0.)
+        self.assertFalse(tracks.alive(key, True))
+        self.assertFalse(tracks.alive(key, False))         # one calm look starts the count again
+        self.assertFalse(tracks.alive(key, True))
+        self.assertFalse(tracks.alive(key, True))
+        self.assertTrue(tracks.alive(key, True))
+        self.assertTrue(tracks.alive(key, False))          # and it stays alive
+
+    def test_by_motion_alone_a_still_person_shape_is_unknown(self):
+        person = np.vstack([side(.22, .2, 1.6), disc(.12, 1.7, 60)])
+        shape = detector.measure(person[:, :2], person[:, 2])
+        self.assertEqual(detector.classify(shape, False, 'motion'), 'unknown')
+        self.assertEqual(detector.classify(shape, True, 'motion'), 'person')
+        self.assertEqual(detector.classify(shape, False, 'both'), 'person')
+
     def test_far_points_near_a_wall_are_left_to_the_map(self):
         class Map(detector.StaticMap):
             def __init__(self):

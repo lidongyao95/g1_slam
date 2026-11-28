@@ -7,7 +7,8 @@ Each lidar cloud is put into the map frame. Points on the floor, above head heig
 or on something the map already shows are dropped. What is left is grouped into
 objects, and each object is named from its shape:
 
-  person   narrow and tall, or anything that has moved
+  person   narrow and tall, or anything that has moved: walked off, or shifted about
+           on the spot while the robot stood and watched (nobody stands perfectly still)
   panel    thin and long
   table    round when seen from above, table height
   box      anything else of furniture size
@@ -30,6 +31,7 @@ import argparse
 import array
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +43,9 @@ CELL = 0.08          # grid used to group points into objects (m)
 MAP_MARGIN = 0.12    # points this close to a wall on the map belong to the wall (m) ...
 MARGIN_PER_METRE = 0.01   # ... plus this much per metre from the lidar: a small error in
                           # heading moves a far point more
+RESTLESS = 0.03      # an object whose middle wanders this much while the robot stands is alive (m).
+                     # Measured within 3 m with the robot standing: box 0.011-0.017, table
+                     # 0.004-0.008, panel 0.004-0.006; a standing person in the simulation 0.05.
 STALE = 2.0          # a part of an object not seen for this long is "where it used to be" (s)
 PATCH = 0.04         # size of the cells in which an object's seen surface is kept (m)
 WINDOW = 1.0         # seconds of lidar clouds used together
@@ -77,11 +82,16 @@ def measure(xy, height):
                 height=float(np.percentile(height, 95)), fill=fill)
 
 
-def classify(shape, moved=False):
-    """Name an object from its measured shape. Sizes in metres."""
+def classify(shape, moved=False, person_by='both'):
+    """Name an object from its measured shape. Sizes in metres.
+
+    `person_by` says what makes a person: 'shape', 'motion' or 'both'.
+    """
     length, width, height, fill = shape['length'], shape['width'], shape['height'], shape['fill']
-    if moved:
+    if moved and person_by != 'shape':
         return 'person'
+    if person_by == 'motion' and length <= 0.65 and height >= 1.3:
+        return 'unknown'         # looks like a person, but has not moved yet
     if width <= 0.15 and length >= 0.5:
         return 'panel'
     if length <= 0.65 and height >= 1.3:
@@ -217,6 +227,14 @@ class Tracks:
         places = np.array(trail)[:, 1:]
         return float(np.sqrt(places.var(axis=0).sum()))
 
+    def alive(self, key, restless):
+        """Note whether the object was restless this time; True once it has been three times running."""
+        item = self.items[key]
+        item['restless'] = item.get('restless', 0) + 1 if restless else 0
+        if item['restless'] >= 3:
+            item['walked'] = True
+        return item['walked']
+
     def forget(self, now):
         # A person may walk off while unseen; do not keep a place for them for long.
         self.items = {key: item for key, item in self.items.items()
@@ -240,6 +258,9 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--map-dir', required=True)
+    parser.add_argument('--person-by', choices=('shape', 'motion', 'both'),
+                        default=os.environ.get('G1_DETECTOR_PERSON', 'both'),
+                        help='what makes a person: its shape, having moved, or either')
     args = parser.parse_args()
     static = StaticMap(args.map_dir)
     rclpy.init(args=[])
@@ -250,6 +271,7 @@ def main():
     cloud_publisher = node.create_publisher(PointCloud2, '/g1/object_cloud', 10)
     tracks = Tracks()
     recent = []          # (time, points in the map frame) of the last WINDOW seconds
+    walk = []            # (time, x, y) of the lidar over the last four seconds
     waiting = []         # clouds whose pose at the time of the scan is not known yet
     state = {'last': 0.}
 
@@ -283,12 +305,20 @@ def main():
             return
         state['last'] = now
         message = MarkerArray()
+        # Has the robot stood in one place for the last four seconds? Only then does an
+        # object's wandering say something about the object and not about the view of it.
+        walk.append((now, t.x, t.y))
+        while now - walk[0][0] > 4.:
+            walk.pop(0)
+        standing = now - walk[0][0] > 3.5 and max(math.hypot(x - t.x, y - t.y) for _, x, y in walk) < 0.05
         fresh = np.concatenate([xy for stamp, xy, _ in recent if now - stamp < 0.35])
         for xy, height in group(np.concatenate([xy for _, xy, _ in recent]),
                                 np.concatenate([height for _, _, height in recent])):
             key, shape, moved = tracks.update(xy, height, now)
             restless = tracks.restlessness(key, fresh, now)
-            kind = classify(shape, moved)
+            if standing and restless is not None:
+                moved = tracks.alive(key, restless > RESTLESS) or moved
+            kind = classify(shape, moved, args.person_by)
             tracks.items[key]['kind'] = kind
             marker = Marker()
             marker.header.stamp, marker.header.frame_id = cloud.header.stamp, 'map'

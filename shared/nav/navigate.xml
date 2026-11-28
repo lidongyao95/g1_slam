@@ -9,7 +9,9 @@
     1. A person stands on the way we had and there is no other route:
        stand still and try again every second, for up to `seconds` of patience.
     2. The robot is almost touching something: take a short step away from it.
-    3. A box, table or panel stands on the way we had: it will not move, so give up now.
+    3. A box, table or panel stands on the way we had: stand and watch it for six seconds.
+       Something that shifts about in that time is a person after all (case 1);
+       otherwise it will not move, so give up.
     4. Anything else: clear the costmaps and retry for a few seconds, then give up.
 
   Each case says what it is doing on /g1/nav_status.
@@ -40,6 +42,12 @@
         <Sequence name="StepAway">
           <StepAwayFromObstacle trigger="0.10" clear="0.20" speed="0.2" timeout="4.0"/>
           <Report message="too close to an obstacle; stepped away"/>
+        </Sequence>
+        <Sequence name="WatchObject">
+          <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="box,table,panel,unknown"/>
+          <Within seconds="6.0" idle_reset="5.0"/>
+          <Report message="something is in the only way through; watching whether it moves"/>
+          <Wait wait_duration="1.0"/>
         </Sequence>
         <ForceFailure name="BlockedByObject">
           <Sequence>
