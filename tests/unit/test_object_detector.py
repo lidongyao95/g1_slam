@@ -134,8 +134,8 @@ class Remembering(unittest.TestCase):
                 wall = np.ones((40, 200), dtype=bool)
                 wall[0] = False                            # a wall along y = 0
                 self.to_wall = detector.ndimage.distance_transform_edt(wall) * self.resolution
-        points = np.array([[1., 0.18, 1.], [9., 0.18, 1.]])   # both about 15 cm from the wall
-        kept, _ = Map().new_points(points, sensor=(0., 0.18))
+        points = np.array([[1., 0.16, 1.], [4.8, 0.16, 1.]]) # both 12 to 15 cm from the wall
+        kept, _ = Map().new_points(points, sensor=(0., 0.16))
         self.assertEqual(len(kept), 1)                     # the near one counts, the far one does not
         self.assertAlmostEqual(kept[0][0], 1.)
 

@@ -88,6 +88,11 @@ global_costmap:
       # Remembered objects, as in the local costmap.
       obstacle_layer:
         observation_sources: lidar objects
+        # New obstacles enter the planner's map only within 4.5 m. The lidar marks a box in a
+        # doorway from 8 m, but at that distance nothing can tell a box from a person, and the
+        # robot would have to decide between waiting and giving up without knowing which it is.
+        lidar:
+          obstacle_max_range: 4.5
         objects:
           topic: /g1/object_cloud
           data_type: PointCloud2

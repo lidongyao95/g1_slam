@@ -47,6 +47,9 @@ RESTLESS = 0.03      # an object whose middle wanders this much while the robot 
                      # Measured within 3 m with the robot standing: box 0.011-0.017, table
                      # 0.004-0.008, panel 0.004-0.006; a standing person in the simulation 0.05.
 STALE = 2.0          # a part of an object not seen for this long is "where it used to be" (s)
+SIGHT = 5.0          # objects are only looked for this close to the lidar (m): farther off
+                     # there are too few points on them to name them or to see them shift.
+                     # The global costmap marks new obstacles up to 4.5 m for the same reason.
 PATCH = 0.04         # size of the cells in which an object's seen surface is kept (m)
 WINDOW = 1.0         # seconds of lidar clouds used together
 MEMORY = 15.0        # seconds an object is remembered after it was last seen
@@ -150,6 +153,7 @@ class StaticMap:
                 (cells[:, 0] < self.to_wall.shape[1]) & (cells[:, 1] < self.to_wall.shape[0])
         margin = np.full(len(xyz), MAP_MARGIN)
         if sensor is not None:
+            keep &= np.hypot(xyz[:, 0] - sensor[0], xyz[:, 1] - sensor[1]) < SIGHT
             margin += MARGIN_PER_METRE * np.hypot(xyz[:, 0] - sensor[0], xyz[:, 1] - sensor[1])
         keep[keep] &= self.to_wall[cells[keep, 1], cells[keep, 0]] > margin[keep]
         return xyz[keep, :2], height[keep]
