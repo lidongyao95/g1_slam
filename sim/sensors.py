@@ -79,6 +79,11 @@ class Sensors(Node):
         # Scene geometry is in group 2, so the lidar never hits the robot's own body.
         self.groups = np.array([0, 0, 1, 0, 0, 0], dtype=np.uint8)
         self.next_scan = 0.
+        self.imu_msg = Imu()
+        self.imu_msg.header.frame_id = 'imu_link'
+        self.imu_quat = self.data.sensor('imu_quat').data
+        self.imu_gyro = self.data.sensor('imu_gyro').data
+        self.imu_acc = self.data.sensor('imu_acc').data
         self.epoch_ns = self.get_clock().now().nanoseconds
         mujoco.mj_forward(self.model, self.data)
 
@@ -98,13 +103,11 @@ class Sensors(Node):
         # Rendering can stall wall-clock publication. Keep IMU integration and
         # LiDAR acquisition stamps tied to the same MuJoCo time, epoch aligned.
         stamp = rclpy.time.Time(nanoseconds=self.epoch_ns + round(self.data.time*1e9)).to_msg()
-        msg = Imu()
-        msg.header.stamp, msg.header.frame_id = stamp, 'imu_link'
-        q = self.data.sensor('imu_quat').data
-        msg.orientation.w, msg.orientation.x, msg.orientation.y, msg.orientation.z = map(float, q)
-        for field, sensor in [('angular_velocity', 'imu_gyro'), ('linear_acceleration', 'imu_acc')]:
-            v = getattr(msg, field)
-            v.x, v.y, v.z = map(float, self.data.sensor(sensor).data)
+        msg = self.imu_msg
+        msg.header.stamp = stamp
+        msg.orientation.w, msg.orientation.x, msg.orientation.y, msg.orientation.z = self.imu_quat.tolist()
+        msg.angular_velocity.x, msg.angular_velocity.y, msg.angular_velocity.z = self.imu_gyro.tolist()
+        msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = self.imu_acc.tolist()
         self.imu.publish(msg)
         if self.data.time >= self.next_scan:
             self.next_scan = self.data.time + .1

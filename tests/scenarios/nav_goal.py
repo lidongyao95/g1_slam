@@ -30,7 +30,7 @@ class Probe(Node):
   self.enable=self.create_publisher(Bool,'/g1/nav_enable',10)
   self.manual=self.create_publisher(Twist,'/cmd_vel',10)
   self.tf_buffer=Buffer()
-  self.tf_listener=TransformListener(self.tf_buffer,self)
+  self.tf_listener=TransformListener(self.tf_buffer,self,spin_thread=False)
   self.action=ActionClient(self,NavigateToPose,'navigate_to_pose')
   self.release=self.create_client(Trigger,'/g1/release')
   self.obstacle=self.create_client(SetBool,'/g1/obstacle')

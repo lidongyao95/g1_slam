@@ -92,20 +92,28 @@ class WalkingSim(Sensors):
         self.clearance_pub=self.create_publisher(Float32MultiArray,'/g1_sim/clearance',10)
         self.floor_geom=self.model.geom('floor').id
         self.robot_geoms=set(self.body_geoms.tolist())
+        self.scene_rectangles=np.array([(b.x,b.y,b.half_x,b.half_y) for b in self.scene.boxes])
+        self.obstacle_size=self.model.geom('nav_dynamic_obstacle_geom').size[:2].copy()
+        # Pointers into the simulation state for the controller bridge. MuJoCo keeps these
+        # buffers in place, so they are looked up once instead of on every physics step.
+        self.torque=np.zeros(29)
+        self.bridge_args=[np.ascontiguousarray(x,dtype=np.float64).ctypes.data_as(self.ptr) for x in (
+            self.data.qpos[7:],self.data.qvel[6:],self.data.sensor('imu_quat').data,
+            self.data.sensor('imu_gyro').data,self.data.sensor('imu_acc').data,self.torque)]
+        self.torque_low=self.model.actuator_ctrlrange[:,0].copy()
+        self.torque_high=self.model.actuator_ctrlrange[:,1].copy()
     def clearance(self):
         """Horizontal gap between the robot's body and the nearest wall or obstacle, in metres."""
         rotation=self.data.geom_xmat[self.body_geoms].reshape(-1,3,3)
         corners=np.einsum('gij,gcj->gci',rotation,self.body_corners)+self.data.geom_xpos[self.body_geoms][:,None]
         points=corners.reshape(-1,3)[:,:2]
-        rectangles=[(b.x,b.y,b.half_x,b.half_y) for b in self.scene.boxes]
+        extra=[]
         if self.obstacle_active:
-            x,y=self.data.mocap_pos[self.obstacle_mocap_id][:2]
-            size=self.model.geom('nav_dynamic_obstacle_geom').size
-            rectangles.append((x,y,size[0],size[1]))
-        for index,mocap in enumerate(self.fixed_ids):
+            extra.append((*self.data.mocap_pos[self.obstacle_mocap_id][:2],*self.obstacle_size))
+        for mocap in self.fixed_ids:
             x,y,z=self.data.mocap_pos[mocap]
-            if z>0:rectangles.append((x,y,.30,.30))
-        r=np.array(rectangles)
+            if z>0:extra.append((x,y,.30,.30))
+        r=np.vstack([self.scene_rectangles,extra]) if extra else self.scene_rectangles
         gap=np.abs(points[:,None,:]-r[None,:,:2])-r[None,:,2:]
         outside=np.linalg.norm(np.maximum(gap,0.),axis=2)
         inside=np.minimum(gap.max(axis=2),0.)
@@ -188,14 +196,14 @@ class WalkingSim(Sensors):
             travelled = (self.data.time - self.obstacle_started) * self.moving_speed
             phase = (travelled / distance) % 2.
             self.data.mocap_pos[self.obstacle_mocap_id, :2] = start + offset * (1. - abs(1. - phase))
-        arrays=[np.ascontiguousarray(x,dtype=np.float64) for x in [self.data.qpos[7:],self.data.qvel[6:],self.data.sensor('imu_quat').data,self.data.sensor('imu_gyro').data,self.data.sensor('imu_acc').data]]
-        torque=np.zeros(29)
-        self.fresh=bool(self.dds.bridge_step(*[x.ctypes.data_as(self.ptr) for x in arrays],torque.ctypes.data_as(self.ptr),round(self.data.time*1000)))
-        self.data.ctrl[:]=np.clip(torque,self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
+        self.torque[:]=0.
+        self.fresh=bool(self.dds.bridge_step(*self.bridge_args,round(self.data.time*1000)))
+        np.clip(self.torque,self.torque_low,self.torque_high,out=self.data.ctrl)
     def step(self):
         super().step()
         if int(self.data.time*500)%10==0:self.count_contacts()
-        clock=Clock();clock.clock=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg();self.clock_pub.publish(clock)
+        if int(self.data.time*500)%5==0:   # the clock other nodes follow, 100 times a second
+            clock=Clock();clock.clock=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg();self.clock_pub.publish(clock)
         if int(self.data.time*500)%10==0:
             msg=JointState();msg.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
             msg.name=[self.model.joint(i).name for i in range(1,self.model.njnt)]
