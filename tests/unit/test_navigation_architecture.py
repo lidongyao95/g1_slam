@@ -128,8 +128,7 @@ class ArchitectureTests(unittest.TestCase):
         rewritten = yaml.safe_load(Path(self.module.rewrite_params(
             source, True, '/sim/map.yaml', profile=ROOT / 'shared/nav/full.yaml')).read_text())
         controller = rewritten['controller_server']['ros__parameters']['FollowPath']
-        self.assertEqual(controller['plugin'], 'nav2_mppi_controller::MPPIController')
-        self.assertEqual(controller['motion_model'], 'Omni')
+        self.assertEqual(controller['plugin'], 'g1_nav::CentringController')
         # Nothing of the replaced DWB section may linger under the new plugin.
         self.assertNotIn('max_vel_x', controller)
         for name in ('local_costmap', 'global_costmap'):
@@ -137,6 +136,8 @@ class ArchitectureTests(unittest.TestCase):
             self.assertNotIn('footprint', costmap)
             self.assertEqual(costmap['robot_radius'], 0.32)
             self.assertIn('obstacle_layer', costmap)
+        # The saved map must be in the local costmap: the lidar cannot see low walls close by.
+        self.assertIn('static_layer', rewritten['local_costmap']['local_costmap']['ros__parameters']['plugins'])
         self.assertEqual(source.read_bytes(), before)
 
     def test_unknown_profile_is_rejected(self):

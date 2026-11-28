@@ -1,6 +1,5 @@
 # Full-feature navigation profile for the simulation (ROS 2 Humble).
 # Laid over params.yaml: sections here replace or extend the base values.
-# The robot walks sideways as well as forward, so the controller plans omnidirectional motion.
 #
 # Speeds come from tests/scenarios/walking_sweep.py: the walking policy tracks
 # 1.0 m/s forward, 0.4 m/s sideways and 1.0 rad/s; the limits below leave margin.
@@ -19,98 +18,26 @@ controller_server:
       stateful: true
       xy_goal_tolerance: 0.15
       yaw_goal_tolerance: 0.2
+    # The G1's own local controller (packages/g1_nav/src/centring_controller.cpp). It slides the
+    # route to the middle of the free space in the local costmap and walks there, sideways when
+    # needed. Measured in the 6x5 maze, five runs each, against Nav2's MPPI controller:
+    #   normal route:               closest approach 0.06-0.12 m in 31 s  (MPPI 0.02-0.11 m in 27 s)
+    #   route that cuts corners:    closest approach 0.07-0.11 m in 32 s  (MPPI -0.02-0.01 m, one brush)
     FollowPath:
-      plugin: nav2_mppi_controller::MPPIController
-      motion_model: Omni
-      time_steps: 56
-      model_dt: 0.05
-      batch_size: 2000
-      iteration_count: 1
-      # MPPI charges every command a cost of gamma * v^2 / std^2. With std 0.2 that cost
-      # balanced the reward for progress at 0.57 m/s, so the robot never used vx_max:
-      # 10 m straight in the room took 21 s. With 0.3 it cruises at 0.8 m/s (15 s), and
-      # the 100 cm ring maze takes 17.5 s instead of 23.7 s with 0.13 m closest approach.
-      # A stronger progress weight or smaller gamma also reach 0.8 m/s but cut corners
-      # closer (0.01 m, or contact) in the same maze.
-      vx_std: 0.3
-      vy_std: 0.15
-      wz_std: 0.4
-      vx_max: 0.8
-      vx_min: -0.3
-      vy_max: 0.35
-      wz_max: 0.8
-      prune_distance: 2.5
-      transform_tolerance: 0.3
-      temperature: 0.3
-      gamma: 0.015
-      visualize: true
-      TrajectoryVisualizer:
-        trajectory_step: 5
-        time_step: 3
-      critics:
-      - ConstraintCritic
-      - CostCritic
-      - GoalCritic
-      - GoalAngleCritic
-      - PathAlignCritic
-      - PathFollowCritic
-      - PathAngleCritic
-      - PreferForwardCritic
-      - TwirlingCritic
-      ConstraintCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 4.0
-      CostCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 3.81
-        critical_cost: 300.0
-        consider_footprint: false
-        collision_cost: 1000000.0
-        near_goal_distance: 0.6
-      GoalCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 5.0
-        threshold_to_consider: 1.0
-      GoalAngleCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 3.0
-        threshold_to_consider: 0.4
-      PathAlignCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 14.0
-        max_path_occupancy_ratio: 0.05
-        trajectory_point_step: 4
-        threshold_to_consider: 0.4
-        offset_from_furthest: 20
-        use_path_orientations: false
-      PathFollowCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 5.0
-        offset_from_furthest: 5
-        threshold_to_consider: 1.0
-      PathAngleCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 2.0
-        offset_from_furthest: 4
-        threshold_to_consider: 0.4
-        max_angle_to_furthest: 1.0
-        mode: 0
-      PreferForwardCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 5.0
-        threshold_to_consider: 0.4
-      TwirlingCritic:
-        enabled: true
-        cost_power: 1
-        cost_weight: 10.0
+      plugin: g1_nav::CentringController
+      max_speed: 0.8          # forward cruising speed (m/s); the walking policy tracks 1.0
+      min_speed: 0.25
+      max_backward: 0.3
+      max_sideways: 0.35      # the policy walks sideways at 0.78 of the command
+      max_turn: 0.8           # rad/s
+      acceleration: 0.8       # m/s^2 the walking policy follows
+      lookahead: 0.6          # aim this far along the corrected route (m); 0.8 took a third longer
+      horizon: 2.0            # length of route that is corrected (m)
+      shift_range: 0.4        # how far sideways a route point may slide (m)
+      turn_gain: 2.0          # rad/s of turn per rad of heading error
+      bend_slowdown: 0.6      # speed = max_speed / (1 + this * bend in rad); 1.2 was 4 s slower, 0.3 came closer
+      goal_deceleration: 0.5
+      check_time: 1.0         # seconds of motion checked for collision
 
 local_costmap:
   local_costmap:
@@ -119,6 +46,10 @@ local_costmap:
       publish_frequency: 10.0
       width: 6
       height: 6
+      # The saved map is part of the local costmap. The lidar sits 1.24 m up and cannot see an
+      # 80 cm panel closer than about 0.34 m, so without the map the walls right beside the
+      # robot were missing from it and the controller was drawn towards them.
+      plugins: [static_layer, obstacle_layer, inflation_layer]
       footprint: null
       robot_radius: 0.32
       # inflation_radius is half the width of the narrowest corridor (0.5 m for 100 cm). Then
