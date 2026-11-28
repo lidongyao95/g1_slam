@@ -75,7 +75,7 @@
 ./g1_slam sim nav --scene office --goal d --actors door --detector
 ```
 
-`--actors` 选一组安排好的人和物体：`door`（有人在门口站一会儿再走开）、`door-forever`（一直站着）、`box-door`、`table-door`、`panel-door`（门口放箱子、圆桌、挡板）、`corridor`（有人在走廊里来回走）、`gallery`（走廊里人、箱子、圆桌、挡板各一个）。
+`--actors` 选一组安排好的人和物体：`door`（有人在门口站一会儿再走开）、`door-forever`（一直站着）、`box-door`、`table-door`、`panel-door`（门口放箱子、圆桌、挡板）、`corridor`（有人在走廊里来回走）、`crossing`（有人反复横穿走廊）、`gallery`（走廊里人、箱子、圆桌、挡板各一个）。
 
 `--detector` 让机器人用雷达分辨挡路的是什么。是人就原地等，最多等一分钟；是箱子、圆桌或挡板就观察几秒后放弃，并说明原因。真机上不做这种识别；如果要做，可以用 G1 的相机配合 YOLO。
 
@@ -85,7 +85,14 @@
 ./g1_slam sim nav --scene office --goal corridor --actors gallery --detector --record
 ```
 
-到达目标后，程序根据运行记录画出视频，保存在本次日志目录的 `frames/video.mp4`：跟随机器人的视角，右上角是俯视图，绿线是规划的路线，蓝线是走过的路线。录像不影响仿真速度。
+到达目标后，程序根据运行记录画出视频，保存在本次日志目录的 `frames/video.mp4`：跟随机器人的视角，右上角是俯视图。画面里：
+
+- 灰色和棕色是建图时就有的墙和家具，红色是建图之后才出现的东西，蓝色是人；
+- 物体上方的黄色标签是雷达认出的类别；
+- 绿线是规划的路线，蓝线是走过的路线；
+- 底部一行是机器人当前在做什么。
+
+录像不影响仿真速度。
 
 **保存多张地图**，给地图起名字：
 
@@ -107,6 +114,8 @@
 ```bash
 ./g1_slam batch 我的批量文件.yaml --jobs 8
 ```
+
+测试在跑的时候想再跑一批，给第二批加 `--first-domain 141`，两批就不会互相干扰。
 
 ## 出问题时
 
