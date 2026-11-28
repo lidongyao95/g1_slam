@@ -50,6 +50,21 @@ local_costmap:
       # 80 cm panel closer than about 0.34 m, so without the map the walls right beside the
       # robot were missing from it and the controller was drawn towards them.
       plugins: [static_layer, obstacle_layer, inflation_layer]
+      # Objects the detector remembers (sim/object_detector.py). The lidar cannot see a low
+      # table or box right beside the robot, and its other rays would clear it from the
+      # costmap; this source keeps it there. It only adds obstacles, never removes them.
+      obstacle_layer:
+        observation_sources: lidar objects
+        objects:
+          topic: /g1/object_cloud
+          data_type: PointCloud2
+          marking: true
+          clearing: false
+          min_obstacle_height: 0.15
+          max_obstacle_height: 1.8
+          obstacle_max_range: 12.0
+          obstacle_min_range: 0.0
+          observation_persistence: 0.0
       footprint: null
       robot_radius: 0.32
       # inflation_radius is half the width of the narrowest corridor (0.5 m for 100 cm). Then
@@ -70,6 +85,19 @@ global_costmap:
     ros__parameters:
       footprint: null
       robot_radius: 0.32
+      # Remembered objects, as in the local costmap.
+      obstacle_layer:
+        observation_sources: lidar objects
+        objects:
+          topic: /g1/object_cloud
+          data_type: PointCloud2
+          marking: true
+          clearing: false
+          min_obstacle_height: 0.15
+          max_obstacle_height: 1.8
+          obstacle_max_range: 12.0
+          obstacle_min_range: 0.0
+          observation_persistence: 0.0
       inflation_layer:      # same reasoning as the local costmap above
         plugin: nav2_costmap_2d::InflationLayer
         inflation_radius: 0.5

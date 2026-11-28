@@ -1,7 +1,7 @@
 // Behavior tree nodes for the G1.
 //
 //   RememberPath         keep the last route that was found
-//   PersonBlocksPath     is someone standing on the way we were going?
+//   ObjectBlocksPath     is a person (or a box, table...) standing on the way we were going?
 //   Within               has this branch been running for less than a set time?
 //   Report               say on /g1/nav_status what the robot is doing and why
 //   StepAwayFromObstacle take a short step away from the nearest wall or object
@@ -106,12 +106,12 @@ public:
   }
 };
 
-// SUCCESS when an object of class `kind` stands within `margin` of the path, no further
-// than `lookahead` metres ahead of the robot along it.
-class PersonBlocksPath : public BT::ConditionNode
+// SUCCESS when an object of one of the classes in `kinds` (comma-separated) stands within
+// `margin` of the path, no further than `lookahead` metres ahead of the robot along it.
+class ObjectBlocksPath : public BT::ConditionNode
 {
 public:
-  PersonBlocksPath(const std::string & name, const BT::NodeConfiguration & config)
+  ObjectBlocksPath(const std::string & name, const BT::NodeConfiguration & config)
   : BT::ConditionNode(name, config), listener_(tree_node(config))
   {
     subscription_ = listener_.node_->create_subscription<visualization_msgs::msg::MarkerArray>(
@@ -128,7 +128,7 @@ public:
       BT::InputPort<nav_msgs::msg::Path>("path", "The last route that was found"),
       BT::InputPort<double>("lookahead", 100.0, "How far ahead along the route to look (m)"),
       BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
-      BT::InputPort<std::string>("kind", "person", "Class of object to look for"),
+      BT::InputPort<std::string>("kinds", "person", "Classes of object to look for, comma-separated"),
     };
   }
 
@@ -144,10 +144,11 @@ public:
       return BT::NodeStatus::FAILURE;
     }
     double lookahead = 100.0, margin = 0.7;
-    std::string kind = "person";
+    std::string kinds = "person";
     getInput("lookahead", lookahead);
     getInput("margin", margin);
-    getInput("kind", kind);
+    getInput("kinds", kinds);
+    kinds = "," + kinds + ",";
 
     double x = 0, y = 0, yaw = 0;
     size_t start = 0;
@@ -167,7 +168,7 @@ public:
         travelled += std::hypot(p.x - q.x, p.y - q.y);
       }
       for (const auto & marker : objects_->markers) {
-        if (marker.ns != kind) {continue;}
+        if (kinds.find("," + marker.ns + ",") == std::string::npos) {continue;}
         const double reach = margin + marker.scale.x / 2;
         if (std::hypot(marker.pose.position.x - p.x, marker.pose.position.y - p.y) <= reach) {
           return BT::NodeStatus::SUCCESS;
@@ -389,7 +390,7 @@ private:
 BT_REGISTER_NODES(factory)
 {
   factory.registerNodeType<g1_nav::RememberPath>("RememberPath");
-  factory.registerNodeType<g1_nav::PersonBlocksPath>("PersonBlocksPath");
+  factory.registerNodeType<g1_nav::ObjectBlocksPath>("ObjectBlocksPath");
   factory.registerNodeType<g1_nav::Within>("Within");
   factory.registerNodeType<g1_nav::Report>("Report");
   factory.registerNodeType<g1_nav::StepAwayFromObstacle>("StepAwayFromObstacle");
