@@ -15,6 +15,7 @@ class Mover:
     speed: float = 0.8   # walking speed between stops, m/s
     loop: bool = False   # go back to the first stop after the last one
     name: str = ''
+    trigger: tuple = ()      # (x, y, radius): the script starts when the robot first comes this close to the point
     gives_way: bool = True   # a person stops when about to walk into the robot; False: they do not look
 
     # Half extents along x and y, and height, of each kind (m). People and tables are round.

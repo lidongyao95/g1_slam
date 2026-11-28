@@ -7,7 +7,7 @@
   When that fails (no route, or the controller cannot follow), the tree picks one of:
 
     1. A person stands on the way we had and there is no other route:
-       stand still and try again every second, for up to `seconds` of patience.
+       walk up to them, stand there and try again every second, for up to `seconds` of patience.
     2. The robot is almost touching something: take a short step away from it.
     3. A box, table or panel stands on the way we had: stand and watch it for six seconds.
        Something that shifts about in that time is a person after all (case 1);
@@ -37,6 +37,13 @@
           <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="person"/>
           <Within seconds="60.0" idle_reset="5.0"/>
           <Report message="a person is in the only way through; waiting"/>
+          <!-- Walk up to the person first and wait there, not wherever the robot noticed them. -->
+          <ForceSuccess>
+            <Sequence>
+              <PathUpToObject path="{route}" margin="0.7" keep="0.3" kinds="person" approach="{approach}"/>
+              <FollowPath path="{approach}" controller_id="FollowPath"/>
+            </Sequence>
+          </ForceSuccess>
           <Wait wait_duration="1.0"/>
         </Sequence>
         <Sequence name="StepAway">

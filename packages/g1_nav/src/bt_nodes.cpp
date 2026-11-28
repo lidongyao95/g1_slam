@@ -2,6 +2,7 @@
 //
 //   RememberPath         keep the last route that was found
 //   ObjectBlocksPath     is a person (or a box, table...) standing on the way we were going?
+//   PathUpToObject       the route we had, cut short a little before the person standing on it
 //   Within               has this branch been running for less than a set time?
 //   Report               say on /g1/nav_status what the robot is doing and why
 //   StepAwayFromObstacle take a short step away from the nearest wall or object
@@ -12,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -202,6 +204,99 @@ private:
   rclcpp::Time received_;
   rclcpp::Time last_yes_;
   bool said_yes_ = false;
+};
+
+// Writes to `approach` the part of `path` from the robot up to `keep` metres before the first
+// place where an object of one of `kinds` stands on it. With it the robot walks up to the
+// person in its way and waits there, instead of stopping wherever it was when it noticed.
+// FAILURE when there is no such object, or the robot is already that close.
+class PathUpToObject : public BT::SyncActionNode
+{
+public:
+  PathUpToObject(const std::string & name, const BT::NodeConfiguration & config)
+  : BT::SyncActionNode(name, config), listener_(tree_node(config))
+  {
+    subscription_ = listener_.node_->create_subscription<visualization_msgs::msg::MarkerArray>(
+      "/g1/objects", 10,
+      [this](visualization_msgs::msg::MarkerArray::SharedPtr message) {
+        // Keep the last sighting of each kind we care about: a person hidden for a moment is still there.
+        for (const auto & marker : message->markers) {last_[marker.ns] = marker;}
+      }, listener_.options());
+  }
+
+  static BT::PortsList providedPorts()
+  {
+    return {
+      BT::InputPort<nav_msgs::msg::Path>("path", "The last route that was found"),
+      BT::InputPort<double>("margin", 0.7, "How close to the route counts as standing on it (m)"),
+      BT::InputPort<double>("keep", 0.3, "Stop this far before that place (m)"),
+      BT::InputPort<std::string>("kinds", "person", "Classes of object to look for, comma-separated"),
+      BT::OutputPort<nav_msgs::msg::Path>("approach", "The route up to the waiting place"),
+    };
+  }
+
+  BT::NodeStatus tick() override
+  {
+    listener_.spin();
+    nav_msgs::msg::Path path;
+    if (!getInput("path", path) || path.poses.size() < 2 || last_.empty()) {
+      return BT::NodeStatus::FAILURE;
+    }
+    double margin = 0.7, keep = 0.3;
+    std::string kinds = "person";
+    getInput("margin", margin);
+    getInput("keep", keep);
+    getInput("kinds", kinds);
+    kinds = "," + kinds + ",";
+    double x = 0, y = 0, yaw = 0;
+    if (!robot_pose(config(), path.header.frame_id, x, y, yaw)) {return BT::NodeStatus::FAILURE;}
+    size_t start = 0;
+    double best = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < path.poses.size(); ++i) {
+      const auto & p = path.poses[i].pose.position;
+      const double d = std::hypot(p.x - x, p.y - y);
+      if (d < best) {best = d; start = i;}
+    }
+    size_t blocked = path.poses.size();
+    for (size_t i = start; i < path.poses.size() && blocked == path.poses.size(); ++i) {
+      const auto & p = path.poses[i].pose.position;
+      for (const auto & entry : last_) {
+        const auto & marker = entry.second;
+        if (kinds.find("," + marker.ns + ",") == std::string::npos) {continue;}
+        if (std::hypot(marker.pose.position.x - p.x, marker.pose.position.y - p.y) <=
+          margin + marker.scale.x / 2)
+        {
+          blocked = i;
+          break;
+        }
+      }
+    }
+    if (blocked == path.poses.size()) {return BT::NodeStatus::FAILURE;}
+    // Walk back `keep` metres from there.
+    size_t end = blocked;
+    double back = 0;
+    while (end > start && back < keep) {
+      const auto & a = path.poses[end].pose.position;
+      const auto & b = path.poses[end - 1].pose.position;
+      back += std::hypot(a.x - b.x, a.y - b.y);
+      --end;
+    }
+    const auto & last = path.poses[end].pose.position;
+    if (end <= start || std::hypot(last.x - x, last.y - y) < 0.3) {
+      return BT::NodeStatus::FAILURE;      // already there
+    }
+    nav_msgs::msg::Path approach;
+    approach.header = path.header;
+    approach.header.stamp = listener_.node_->now();
+    approach.poses.assign(path.poses.begin() + start, path.poses.begin() + end + 1);
+    setOutput("approach", approach);
+    return BT::NodeStatus::SUCCESS;
+  }
+
+private:
+  Listener listener_;
+  rclcpp::Subscription<visualization_msgs::msg::MarkerArray>::SharedPtr subscription_;
+  std::map<std::string, visualization_msgs::msg::Marker> last_;
 };
 
 // SUCCESS while the branch it sits in has been ticked for less than `seconds` in a row.
@@ -410,6 +505,7 @@ BT_REGISTER_NODES(factory)
 {
   factory.registerNodeType<g1_nav::RememberPath>("RememberPath");
   factory.registerNodeType<g1_nav::ObjectBlocksPath>("ObjectBlocksPath");
+  factory.registerNodeType<g1_nav::PathUpToObject>("PathUpToObject");
   factory.registerNodeType<g1_nav::Within>("Within");
   factory.registerNodeType<g1_nav::Report>("Report");
   factory.registerNodeType<g1_nav::StepAwayFromObstacle>("StepAwayFromObstacle");

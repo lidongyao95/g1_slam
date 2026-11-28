@@ -17,6 +17,7 @@ class Cast:
         self.started = None           # simulated time at which the scripts began
         self.delays = [0.] * len(self.movers)   # seconds each person has spent standing aside so far
         self.last = None
+        self.triggered = set()
 
     def start(self, now):
         if self.started is None:
@@ -31,6 +32,13 @@ class Cast:
         step = 0. if self.last is None else now - self.last
         self.last = now
         for index, mover in enumerate(self.movers):
+            if mover.trigger and index not in self.triggered:
+                tx, ty, radius = mover.trigger
+                if math.hypot(robot[0] - tx, robot[1] - ty) <= radius:
+                    self.triggered.add(index)
+                else:
+                    self.delays[index] += step      # still waiting for the robot to come
+                continue
             if mover.kind != 'person' or not mover.gives_way:
                 continue
             elapsed = now - self.started - self.delays[index]
@@ -68,7 +76,7 @@ class Cast:
 
     def waited(self):
         """Seconds, summed over everyone, that people have stood waiting for the robot to get out of their way."""
-        return float(sum(self.delays))
+        return float(sum(delay for mover, delay in zip(self.movers, self.delays) if not mover.trigger))
 
     def markers(self, now, stamp):
         """The true class, place and size of every mover, in the map frame."""

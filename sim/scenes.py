@@ -67,6 +67,14 @@ def plaza():
                      'crowd': crowd, 'few': crowd[::3],
                      # Three people who do not look where they are going cross the robot's way
                      # to the far corner. Nobody stops for the robot here.
+                     # Two people step out across the robot's way to the far corner, each timed to
+                     # reach the crossing point when the robot does (they walk 1 m/s, the robot
+                     # about 0.7). They do not look and do not stop. A robot that only reacts to
+                     # what is in front of it now gets walked into.
+                     'ambush': [Mover('person', [(11.26, 2.67, 0), (7.14, 9.53, 0)], speed=1.0, name='first',
+                                      trigger=(9.2, 6.1, 2.8), gives_way=False),
+                                Mover('person', [(11.53, 11.01, 0), (14.61, 5.87, 0)], speed=1.0, name='second',
+                                      trigger=(13.07, 8.44, 2.1), gives_way=False)],
                      'crossers': [Mover('person', [(x, 1., wait), (x, 11., wait)], speed=speed, loop=True,
                                         name=f'crosser {i + 1}', gives_way=False)
                                   for i, (x, speed, wait) in enumerate([(6, .8, 0), (9, 1.0, 1), (12, .9, 2)])]})
