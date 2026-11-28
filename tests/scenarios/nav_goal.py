@@ -15,7 +15,7 @@ from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped, Twist
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry, Path as RosPath
-from std_msgs.msg import String, Bool, Float32
+from std_msgs.msg import String, Bool, Float32, Float32MultiArray
 from std_srvs.srv import Trigger, SetBool
 from tf2_ros import Buffer, TransformListener
 
@@ -45,6 +45,19 @@ class Probe(Node):
   self.create_subscription(Bool,'/g1/obstacle_active',lambda m:setattr(self,'obstacle_active',m.data),10)
   self.create_subscription(PoseStamped,'/g1/obstacle_pose',self.on_obstacle,10)
   self.create_subscription(RosPath,'/plan',self.on_plan,10)
+  self.min_clearance=None;self.contacts=0;self.contacts_at_start=None
+  self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
+ def on_clearance(self,m):
+  gap,contacts=m.data[0],int(m.data[1])
+  if self.contacts_at_start is None:return
+  self.min_clearance=gap if self.min_clearance is None else min(self.min_clearance,gap)
+  self.contacts=contacts-self.contacts_at_start
+ def start_clearance(self):
+  latest=[]
+  sub=self.create_subscription(Float32MultiArray,'/g1_sim/clearance',lambda m:latest.append(int(m.data[1])),10)
+  self.spin_until(lambda:bool(latest),2)
+  self.destroy_subscription(sub)
+  self.contacts_at_start=latest[-1] if latest else 0
  def on_obstacle(self,m):
   self.obstacle_xy=[float(m.pose.position.x),float(m.pose.position.y)]
  def on_plan(self,m):
@@ -125,6 +138,7 @@ def main():
   g=NavigateToPose.Goal();g.pose.header.frame_id='map';g.pose.header.stamp=n.get_clock().now().to_msg()
   g.pose.pose.position.x=args.x;g.pose.pose.position.y=args.y
   g.pose.pose.orientation.z=math.sin(args.yaw/2);g.pose.pose.orientation.w=math.cos(args.yaw/2)
+  n.start_clearance()
   sent=n.action.send_goal_async(g);started=len(n.trace)
   assert n.spin_until(lambda:sent.done(),5),'goal send timeout'
   handle=sent.result();assert handle.accepted,'goal rejected'
@@ -172,6 +186,8 @@ def main():
   result['controller_mode']=n.controller_mode()
   result['plan_updates']=n.plan_updates
   result['min_obstacle_distance_m']=n.min_obstacle_distance
+  result['min_clearance_m']=round(n.min_clearance,3) if n.min_clearance is not None else None
+  result['contact_steps']=n.contacts
   global_samples=[]
   for sample in n.trace:
    if len(sample)>=10 and sample[8] is not None:
@@ -191,6 +207,8 @@ def main():
   problems.append(f"goal status {result.get('goal_status')}, expected {expected}")
  if args.obstacle_after is not None and not result.get('obstacle_added'):problems.append('obstacle was not added')
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
+ if result.get('contact_steps'):problems.append(f"robot touched an obstacle for {result['contact_steps']} simulation steps")
  if problems:raise SystemExit('; '.join(problems))
- print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates")
+ print(f"goal status {expected}, {result['nonzero_commands']} velocity commands, {result['plan_updates']} plan updates, "
+       f"closest approach {result['min_clearance_m']} m")
 if __name__=='__main__':main()

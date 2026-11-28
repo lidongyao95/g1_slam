@@ -30,7 +30,7 @@ def generate_launch_description():
     initial=ParameterValue(initial_parts,value_type=List[float])
     actions=[
         DeclareLaunchArgument('repo',description='Absolute repository path'),
-        DeclareLaunchArgument('map_ply',default_value=PathJoinSubstitution([repo,'sim/generated/room.ply'])),
+        DeclareLaunchArgument('map_ply',description='3-D map (map.ply) to localize against'),
         DeclareLaunchArgument('rviz',default_value='false',
                               description='Open RViz; the navigation launch already provides one'),
         DeclareLaunchArgument('use_sim_time',default_value='true',

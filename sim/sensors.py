@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Built-in room scene and simulated IMU / ray-cast LiDAR for the MuJoCo G1.
+"""MuJoCo model of a scene and the simulated IMU / ray-cast LiDAR of the G1.
 
 The upstream robot model is included unchanged. Ground truth is published for
 evaluation only and never enters FAST-LIO.
@@ -16,94 +16,54 @@ from geometry_msgs.msg import PoseStamped
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'sim/generated'
-# center and half-size; asymmetric room and obstacles give observable geometry.
-BOXES = [((0, -4, 1.5), (6, .1, 1.5)),
-         ((0, 4, 1.5), (6, .1, 1.5)),
-         ((-6, 0, 1.5), (.1, 4, 1.5)),
-         ((6, 0, 1.5), (.1, 4, 1.5)),
-         ((3, 1.5, .8), (.5, .6, .8)),
-         ((-2, -2, 1), (.4, .7, 1)),
-         ((-3, 2, .6), (.8, .4, .6))]
+COLOURS = {'wall': '.78 .82 .88 1', 'panel': '.93 .72 .30 1', 'furniture': '.55 .62 .72 1'}
 
 
-def generate(fixed_obstacles=(), moving=False):
+def generate(scene, path, fixed_obstacles=(), moving=False):
+    """Write the MuJoCo model for a scene: the robot, the scene's boxes and the test obstacles."""
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / 'logs').mkdir(exist_ok=True)
     model = ROOT / '.deps/src/unitree_mujoco/unitree_robots/g1/g1_29dof.xml'
-    scene = ET.Element('mujoco', model='G1 localization sensor rig')
-    ET.SubElement(scene, 'include', file=str(model))
-    ET.SubElement(scene, 'compiler', angle='radian', meshdir=str(model.parent / 'meshes'))
-    ET.SubElement(scene, 'option', timestep='0.002', gravity='0 0 -9.81')
-    visual = ET.SubElement(scene, 'visual')
+    root = ET.Element('mujoco', model=f'G1 in {scene.name}')
+    ET.SubElement(root, 'include', file=str(model))
+    ET.SubElement(root, 'compiler', angle='radian', meshdir=str(model.parent / 'meshes'))
+    ET.SubElement(root, 'option', timestep='0.002', gravity='0 0 -9.81')
+    visual = ET.SubElement(root, 'visual')
     ET.SubElement(visual, 'headlight', ambient='.45 .45 .45',
                   diffuse='.65 .65 .65', specular='.15 .15 .15')
-    world = ET.SubElement(scene, 'worldbody')
-    ET.SubElement(world, 'light', pos='0 0 5', dir='0 0 -1',
+    ET.SubElement(visual, 'global', offwidth='1920', offheight='1080')
+    world = ET.SubElement(root, 'worldbody')
+    x0, x1, y0, y1 = scene.floor
+    ET.SubElement(world, 'light', pos=f'{(x0 + x1) / 2} {(y0 + y1) / 2} 6', dir='0 0 -1',
                   ambient='.35 .35 .35', diffuse='.8 .8 .8')
-    ET.SubElement(world, 'geom', name='floor', type='plane', size='10 10 .1',
-                  rgba='.38 .44 .5 1', group='0')
-    for i, (pos, size) in enumerate(BOXES):
-        ET.SubElement(world, 'geom', name=f'room_{i}', type='box',
-                      pos=' '.join(map(str, pos)), size=' '.join(map(str, size)),
-                      rgba='.78 .82 .88 1', group='0')
+    ET.SubElement(world, 'geom', name='floor', type='plane', size='30 30 .1',
+                  rgba='.38 .44 .5 1', group='2')
+    for i, box in enumerate(scene.boxes):
+        ET.SubElement(world, 'geom', name=f'scene_{i}', type='box',
+                      pos=f'{box.x} {box.y} {box.height / 2}',
+                      size=f'{box.half_x} {box.half_y} {box.height / 2}',
+                      rgba=COLOURS[box.kind], group='2')
     dynamic_obstacle = ET.SubElement(
         world, 'body', name='nav_dynamic_obstacle', mocap='true', pos='0 0 -5')
     ET.SubElement(
         dynamic_obstacle, 'geom', name='nav_dynamic_obstacle_geom', type='box',
         size='.01 .25 .75' if moving else '.35 .35 .75',
-        rgba='.95 .06 .08 1', group='0')
+        rgba='.95 .06 .08 1', group='2')
     for index, (x, y) in enumerate(fixed_obstacles, 1):
         body = ET.SubElement(world, 'body', name=f'fixed_obstacle_{index}',
                              mocap='true', pos=f'{x} {y} -5')
         ET.SubElement(body, 'geom', name=f'fixed_obstacle_{index}_geom',
-                      type='box', size='.30 .30 .75', rgba='.95 .22 .12 1', group='0')
+                      type='box', size='.30 .30 .75', rgba='.95 .22 .12 1', group='2')
     ET.SubElement(world, 'body', name='support', mocap='true', pos='0 0 .793')
-    eq = ET.SubElement(scene, 'equality')
+    eq = ET.SubElement(root, 'equality')
     ET.SubElement(eq, 'weld', body1='support', body2='pelvis', solref='.004 1')
-    ET.ElementTree(scene).write(OUT / 'scene.xml')
-    points = []
-    # Sample exactly the same world geometry as the ray caster, in world frame.
-    for pos, half in BOXES:
-        for axis in range(3):
-            a, b = [i for i in range(3) if i != axis]
-            u, v = np.meshgrid(np.arange(-half[a], half[a]+.04, .08),
-                               np.arange(-half[b], half[b]+.04, .08))
-            for sign in (-1, 1):
-                p = np.tile(pos, (u.size, 1)).astype(float)
-                p[:, axis] += sign * half[axis]
-                p[:, a] += u.ravel()
-                p[:, b] += v.ravel()
-                points.append(p)
-    x, y = np.meshgrid(np.arange(-6, 6, .08), np.arange(-4, 4, .08))
-    points.append(np.column_stack([x.ravel(), y.ravel(), np.zeros(x.size)]))
-    points = np.concatenate(points)
-    with (OUT / 'room.ply').open('w') as f:
-        f.write(f'ply\nformat ascii 1.0\nelement vertex {len(points)}\n'
-                'property float x\nproperty float y\nproperty float z\nend_header\n')
-        np.savetxt(f, points, fmt='%.4f')
-    # Nav2 uses a separate 2-D occupancy grid with the same world origin.
-    resolution = .05
-    ox, oy = -6.4, -4.4
-    width, height = 256, 176
-    xs = ox + (np.arange(width) + .5)*resolution
-    ys = oy + (np.arange(height) + .5)*resolution
-    X, Y = np.meshgrid(xs, ys)
-    image = np.full((height, width), 205, dtype=np.uint8)
-    image[(abs(X) < 6.) & (abs(Y) < 4.)] = 254
-    for (cx, cy, _), (hx, hy, _) in BOXES:
-        image[(abs(X-cx) <= hx) & (abs(Y-cy) <= hy)] = 0
-    with (OUT/'room.pgm').open('wb') as f:
-        f.write(f'P5\n{width} {height}\n255\n'.encode())
-        f.write(image[::-1].tobytes())
-    (OUT/'room.yaml').write_text(
-        f'image: room.pgm\nmode: trinary\nresolution: {resolution}\n'
-        f'origin: [{ox}, {oy}, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    ET.ElementTree(root).write(path)
 
 
 class Sensors(Node):
-    def __init__(self):
+    def __init__(self, scene_path):
         super().__init__('g1_mujoco_sensors')
-        self.model = mujoco.MjModel.from_xml_path(str(OUT / 'scene.xml'))
+        self.model = mujoco.MjModel.from_xml_path(str(scene_path))
         self.data = mujoco.MjData(self.model)
         self.imu = self.create_publisher(Imu, '/livox/imu', 50)
         self.cloud = self.create_publisher(PointCloud2, '/livox/lidar', 10)
@@ -111,11 +71,12 @@ class Sensors(Node):
         self.imu_site = self.model.site('imu').id
         self.base = self.model.body('pelvis').id
         az, el = np.meshgrid(np.linspace(-np.pi, np.pi, 180, endpoint=False),
-                              np.deg2rad(np.linspace(-35, 35, 24)))
+                              np.deg2rad(np.linspace(-52, 25, 28)))
         self.rays = np.ascontiguousarray(np.column_stack([
             (np.cos(el)*np.cos(az)).ravel(), (np.cos(el)*np.sin(az)).ravel(),
             np.sin(el).ravel()]))
-        self.groups = np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8)
+        # Scene geometry is in group 2, so the lidar never hits the robot's own body.
+        self.groups = np.array([0, 0, 1, 0, 0, 0], dtype=np.uint8)
         self.next_scan = 0.
         self.epoch_ns = self.get_clock().now().nanoseconds
         mujoco.mj_forward(self.model, self.data)

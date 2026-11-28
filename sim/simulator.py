@@ -11,8 +11,10 @@ from geometry_msgs.msg import PoseStamped
 from std_srvs.srv import Trigger, SetBool
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
+from nav_msgs.msg import Path as PlanMsg
 from std_msgs.msg import Bool, Float32MultiArray
-from sensors import Sensors, generate, ROOT
+from sensors import Sensors, generate, ROOT, OUT
+import scenes
 
 FIXED_OBSTACLE_PRESETS = ((3.6, -2.4), (-3.8, -2.6), (1.3, 2.1))
 MOVING_OBSTACLE_START = (2.2, -1.2)
@@ -20,11 +22,13 @@ MOVING_OBSTACLE_END = (2.2, 1.2)
 
 
 class WalkingSim(Sensors):
-    def __init__(self, domain, start_x=0., start_y=0., start_yaw=0.,
+    def __init__(self, domain, scene, scene_path, start_x=0., start_y=0., start_yaw=0.,
                  obstacle_x=2.2, obstacle_y=.4,
                  fixed_obstacles=(), moving_to=None, moving_speed=.2,
                  show_moving=False, show_fixed=False):
-        super().__init__()
+        super().__init__(scene_path)
+        self.scene=scene
+        self.contacts=0
         self.model.qpos0[0:2]=[start_x,start_y]
         self.model.qpos0[3:7]=[math.cos(start_yaw/2),0.,0.,math.sin(start_yaw/2)]
         support=self.model.body('support')
@@ -74,6 +78,34 @@ class WalkingSim(Sensors):
         box=self.model.geom_aabb[self.body_geoms]
         self.body_corners=box[:,None,:3]+signs[None]*box[:,None,3:]
         self.extent_pub=self.create_publisher(Float32MultiArray,'/g1_sim/body_extent',10)
+        self.clearance_pub=self.create_publisher(Float32MultiArray,'/g1_sim/clearance',10)
+        self.floor_geom=self.model.geom('floor').id
+        self.robot_geoms=set(self.body_geoms.tolist())
+    def clearance(self):
+        """Horizontal gap between the robot's body and the nearest wall or obstacle, in metres."""
+        rotation=self.data.geom_xmat[self.body_geoms].reshape(-1,3,3)
+        corners=np.einsum('gij,gcj->gci',rotation,self.body_corners)+self.data.geom_xpos[self.body_geoms][:,None]
+        points=corners.reshape(-1,3)[:,:2]
+        rectangles=[(b.x,b.y,b.half_x,b.half_y) for b in self.scene.boxes]
+        if self.obstacle_active:
+            x,y=self.data.mocap_pos[self.obstacle_mocap_id][:2]
+            size=self.model.geom('nav_dynamic_obstacle_geom').size
+            rectangles.append((x,y,size[0],size[1]))
+        for index,mocap in enumerate(self.fixed_ids):
+            x,y,z=self.data.mocap_pos[mocap]
+            if z>0:rectangles.append((x,y,.30,.30))
+        r=np.array(rectangles)
+        gap=np.abs(points[:,None,:]-r[None,:,:2])-r[None,:,2:]
+        outside=np.linalg.norm(np.maximum(gap,0.),axis=2)
+        inside=np.minimum(gap.max(axis=2),0.)
+        return float((outside+inside).min())
+    def count_contacts(self):
+        """Count simulation steps in which the robot touches anything but the floor."""
+        for contact in self.data.contact:
+            a,b=int(contact.geom1),int(contact.geom2)
+            if (a in self.robot_geoms)!=(b in self.robot_geoms) and self.floor_geom not in (a,b):
+                self.contacts+=1
+                return
     def body_extent(self):
         """Floor area covered by the robot in the heading-aligned frame of base_footprint: xmin, xmax, ymin, ymax."""
         rotation=self.data.geom_xmat[self.body_geoms].reshape(-1,3,3)
@@ -91,6 +123,7 @@ class WalkingSim(Sensors):
     def reset(self,req,res):
         mujoco.mj_resetData(self.model,self.data);mujoco.mj_forward(self.model,self.data)
         self.reset_obstacles()
+        self.contacts=0
         self.epoch_ns=0;self.next_scan=0.;self.reset_wall=True
         res.success=True;res.message='Reset; restart localization after controller is ready'
         return res
@@ -134,6 +167,7 @@ class WalkingSim(Sensors):
         self.data.ctrl[:]=np.clip(torque,self.model.actuator_ctrlrange[:,0],self.model.actuator_ctrlrange[:,1])
     def step(self):
         super().step()
+        self.count_contacts()
         clock=Clock();clock.clock=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg();self.clock_pub.publish(clock)
         if int(self.data.time*500)%10==0:
             msg=JointState();msg.header.stamp=rclpy.time.Time(nanoseconds=round(self.data.time*1e9)).to_msg()
@@ -150,13 +184,16 @@ class WalkingSim(Sensors):
             pose.pose.orientation.w=1.
             self.obstacle_pose_pub.publish(pose)
             self.extent_pub.publish(Float32MultiArray(data=self.body_extent()))
+            self.clearance_pub.publish(Float32MultiArray(data=[self.clearance(),float(self.contacts)]))
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--headless',action='store_true');p.add_argument('--domain',type=int,default=72)
-    p.add_argument('--start-x',type=float,default=0.);p.add_argument('--start-y',type=float,default=0.)
-    p.add_argument('--start-yaw',type=float,default=0.)
-    p.add_argument('--obstacle-x',type=float,default=2.2)
-    p.add_argument('--obstacle-y',type=float,default=.4)
+    p.add_argument('--scene',default='room',choices=list(scenes.SCENES))
+    p.add_argument('--record',help='Directory for a video and stills of the run')
+    p.add_argument('--start-x',type=float);p.add_argument('--start-y',type=float)
+    p.add_argument('--start-yaw',type=float)
+    p.add_argument('--obstacle-x',type=float)
+    p.add_argument('--obstacle-y',type=float)
     p.add_argument('--moving-obstacle', action='store_true', help='Start with the moving obstacle preset')
     p.add_argument('--fixed-obstacles', type=int, choices=range(4),
                    help='Number of fixed obstacle presets to place at startup')
@@ -166,6 +203,9 @@ def main():
                    help='Patrol endpoint for /g1/obstacle; repeats back and forth')
     p.add_argument('--moving-speed', type=float, default=.2, help='Patrol speed in m/s')
     args=p.parse_args()
+    scene=scenes.load(args.scene)
+    for name,value in zip(('start_x','start_y','start_yaw','obstacle_x','obstacle_y'),(*scene.start,*scene.obstacle)):
+        if getattr(args,name) is None:setattr(args,name,value)
     if args.moving_obstacle:
         if args.moving_to is not None:
             p.error('--moving-obstacle and --moving-to are mutually exclusive')
@@ -187,25 +227,35 @@ def main():
         p.error('obstacle coordinates must be finite')
     if not math.isfinite(args.moving_speed) or args.moving_speed <= 0:
         p.error('--moving-speed must be positive and finite')
-    generate(args.fixed_obstacle, args.moving_to is not None)
+    scene_path=OUT/f'scene-{args.domain}.xml'
+    generate(scene,scene_path,args.fixed_obstacle,args.moving_to is not None)
     rclpy.init(args=[])
-    node=WalkingSim(args.domain,args.start_x,args.start_y,args.start_yaw,
+    node=WalkingSim(args.domain,scene,scene_path,args.start_x,args.start_y,args.start_yaw,
                     args.obstacle_x,args.obstacle_y,
                     args.fixed_obstacle,args.moving_to,args.moving_speed,
                     show_moving=args.moving_obstacle, show_fixed=args.fixed_obstacles is not None)
+    recorder=None
+    if args.record:
+        from recorder import Recorder
+        recorder=Recorder(node.model,scene,args.record,node.base)
+        node.create_subscription(PlanMsg,'/plan',lambda m:recorder.set_plan(
+            [(p.pose.position.x,p.pose.position.y) for p in m.poses]),1)
     viewer=None
     if not args.headless:
         import mujoco.viewer
-        viewer=mujoco.viewer.launch_passive(node.model,node.data);viewer.cam.distance=7;viewer.cam.lookat[:]=[0,0,1]
+        viewer=mujoco.viewer.launch_passive(node.model,node.data);viewer.cam.distance=9
+        viewer.cam.lookat[:]=[(scene.floor[0]+scene.floor[1])/2,(scene.floor[2]+scene.floor[3])/2,1]
     start=time.monotonic();next_view=start
     try:
         while rclpy.ok() and (viewer is None or viewer.is_running()):
             node.step();rclpy.spin_once(node,timeout_sec=0.)
+            if recorder:recorder.step(node.data,node.data.site_xpos[node.imu_site])
             if node.reset_wall:start=time.monotonic()-node.data.time;node.reset_wall=False
             if viewer and time.monotonic()>=next_view:viewer.sync();next_view=time.monotonic()+1/30
             time.sleep(max(0.,start+node.data.time-time.monotonic()))
     except KeyboardInterrupt:pass
     finally:
         if viewer:viewer.close()
+        if recorder:recorder.close()
         node.destroy_node();rclpy.try_shutdown()
 if __name__=='__main__':main()

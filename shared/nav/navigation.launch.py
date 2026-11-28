@@ -134,7 +134,7 @@ def launch_setup(context):
  if clock not in ('true','false','1','0'):
   raise ValueError(f'Invalid use_sim_time {clock!r}; expected true or false')
  use_sim_time=clock in ('true','1')
- map_yaml=map_yaml or str(repo/'sim/generated/room.yaml')
+ if not map_yaml:raise ValueError('map_yaml is required')
  nodes=PLAN_NODES if mode=='plan' else FULL_NODES
  if mode=='real':
   if use_sim_time or not Path(map_yaml).is_file():raise ValueError('real navigation requires an existing map and use_sim_time:=false')
@@ -191,7 +191,7 @@ def generate_launch_description():
      DeclareLaunchArgument('params_file',default_value=PathJoinSubstitution(
          [LaunchConfiguration('repo'),'shared/nav/params.yaml'])),
      DeclareLaunchArgument('map_yaml',default_value='',
-         description='Required in plan mode; full defaults to sim/generated/room.yaml'),
+         description='2-D map (map.yaml) for Nav2'),
      DeclareLaunchArgument('use_sim_time',default_value='',
          description='Required in plan mode; full defaults to true'),
      DeclareLaunchArgument('mode',default_value='full',
