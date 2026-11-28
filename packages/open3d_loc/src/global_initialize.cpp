@@ -155,7 +155,8 @@ int main(int argc,char **argv) {
         std::cerr<<"gravity-aligned whole-map correlation search\n";
         for(const auto &proposal:correlate(*coarse_source,*coarse_map)) {
             auto candidate=refine(*source,*map,proposal);
-            std::cerr<<"correlation fitness="<<candidate.fitness<<" rmse="<<candidate.rmse<<"\n";
+            std::cerr<<"correlation fitness="<<candidate.fitness<<" rmse="<<candidate.rmse
+                     <<" seed "<<proposal(0,3)<<" "<<proposal(1,3)<<" at "<<candidate.transform(0,3)<<" "<<candidate.transform(1,3)<<"\n";
             if(!quality(candidate)) continue;
             bool merged=false;
             for(auto &existing:candidates) if(!separated(existing,candidate)) {
