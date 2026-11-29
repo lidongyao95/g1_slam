@@ -272,6 +272,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--headless',action='store_true');p.add_argument('--domain',type=int,default=72)
     p.add_argument('--scene',default='room',choices=list(scenes.SCENES))
     p.add_argument('--record',help='Directory for a video and stills of the run')
+    p.add_argument('--record-title',default='',help='Short title shown in the top left corner of the video')
     p.add_argument('--actors',help='Name of a cast of people and boxes defined by the scene')
     p.add_argument('--truth-objects',action='store_true',
                    help='Report the true class and place of everything within 6 m on /g1/objects, in place of the lidar detector')
@@ -332,7 +333,8 @@ def main():
     if args.record:
         from recorder import Recorder
         recorder=Recorder(scene_path,scene.floor,args.record,node.base,
-                          scene_map.read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.})
+                          scene_map.read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.},
+                          args.record_title)
         node.create_subscription(PlanMsg,'/plan',lambda m:recorder.set_plan(
             [(p.pose.position.x,p.pose.position.y) for p in m.poses]),1)
         from std_msgs.msg import String

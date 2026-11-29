@@ -7,7 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
-goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors= detector= truth_objects=
+goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors= detector= truth_objects= title=
 
 usage() {
     cat <<EOF
@@ -32,7 +32,9 @@ nav 的其他参数：
                          box-door、passage、corridor），发出目标时开始行动
   --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
   --truth-objects        不用雷达识别，由仿真器直接给出 6 米内人和物体的类别与位置（对照用）
-  --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下
+  --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下。
+                         视频从机器人出发前一秒开始
+  --title 文字           视频左上角的小标题（默认是场景名和人物组名）
   --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
   --start X Y            机器人起点（默认用场景的起点）
@@ -59,6 +61,7 @@ parse_options() {
             --lite) lite=true; shift ;;
             --detector) detector=true; shift ;;
             --truth-objects) truth_objects=true; shift ;;
+            --title) need_args 2 "$#" "$1"; title=$2; shift 2 ;;
             --actors) need_args 2 "$#" "$1"; actors=$2; shift 2 ;;
             --rate) need_args 2 "$#" "$1"; is_number "$2" || usage_error "--rate 需要数字"; rate=$2; shift 2 ;;
             --scene) need_args 2 "$#" "$1"; scene=$2; shift 2 ;;
@@ -137,7 +140,7 @@ operator() { /usr/bin/python3 "$sim/operator_cli.py" "$@"; }
 start_robot() {
     local -a sim_args=(--scene "$scene" --start-x "$scene_x" --start-y "$scene_y" --start-yaw "$scene_yaw" "${obstacle[@]}")
     if "$headless"; then sim_args+=(--headless); fi
-    if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames"); fi
+    if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames" --record-title "${title:-$scene${actors:+ · $actors}}"); fi
     if [[ -n "$gantry" ]]; then sim_args+=(--gantry); fi
     if [[ -n "$actors" ]]; then sim_args+=(--actors "$actors"); fi
     # The map's origin in the scene: needed to place people (their script is in scene

@@ -35,10 +35,11 @@ def find_ffmpeg():
 class Recorder:
     """Writes down the state of the simulation as it runs."""
 
-    def __init__(self, scene_path, floor, directory, robot_body, origin):
+    def __init__(self, scene_path, floor, directory, robot_body, origin, title=''):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
-        self.header = dict(scene_path=str(scene_path), floor=np.array(floor, dtype=float), robot_body=robot_body)
+        self.header = dict(scene_path=str(scene_path), floor=np.array(floor, dtype=float), robot_body=robot_body,
+                           title=title)
         self.origin = origin
         self.next_frame = 0.
         self.times, self.qpos, self.mocap_pos, self.mocap_quat = [], [], [], []
@@ -127,16 +128,21 @@ class Captions:
         try:
             path = subprocess.run(['fc-match', '-f', '%{file}', ':lang=zh'], capture_output=True, text=True).stdout
             self.font = ImageFont.truetype(path, 22)
+            self.title_font = ImageFont.truetype(path, 30)
             self.chinese = True
         except (OSError, ValueError):
-            self.font = ImageFont.load_default()
+            self.font = self.title_font = ImageFont.load_default()
 
-    def write(self, frame, status):
+    def write(self, frame, status, title=''):
         if self.font is None:
             return frame
         from PIL import Image, ImageDraw
         image = Image.fromarray(frame)
         pen = ImageDraw.Draw(image, 'RGBA')
+        if title:
+            box = pen.textbbox((22, 16), title, font=self.title_font)
+            pen.rectangle([10, 8, box[2] + 14, box[3] + 12], fill=(0, 0, 0, 150))
+            pen.text((22, 16), title, font=self.title_font, fill=(255, 255, 255, 255))
         top = HEIGHT - 30 * len(LEGEND) - 62
         pen.rectangle([10, top - 8, 350, top + 30 * len(LEGEND)], fill=(0, 0, 0, 120))
         for row, (colour, chinese, english) in enumerate(LEGEND):
@@ -182,6 +188,11 @@ def render(directory):
     trail, plan, next_plan = [], [], 0
     captions, status, next_status = Captions(), '', 0
     status_times = record['status_time'] if 'status_time' in record else []
+    # The video starts a second before the robot sets off: the first thing the behavior tree
+    # says marks the start of navigation. What came before is the robot standing and waiting.
+    title = str(record['title']) if 'title' in record else ''
+    begin = float(status_times[0]) - 1. if len(status_times) else float(record['time'][0])
+    shown = 0
     for index, moment in enumerate(record['time']):
         data.qpos[:] = record['qpos'][index]
         data.mocap_pos[:] = record['mocap_pos'][index]
@@ -191,11 +202,15 @@ def render(directory):
             plan = record['plan_points'][plan_ends[next_plan] - record['plan_size'][next_plan]:plan_ends[next_plan]][::2]
             next_plan += 1
         while next_status < len(status_times) and status_times[next_status] <= moment:
-            status = f"{moment - record['time'][0]:5.1f} s   {record['status_text'][next_status]}"
+            status = f"{max(moment - begin - 1., 0.):5.1f} s   {record['status_text'][next_status]}"
             next_status += 1
         position = data.xpos[robot]
         if not trail or np.hypot(position[0] - trail[-1][0], position[1] - trail[-1][1]) > .1:
             trail.append((float(position[0]), float(position[1])))
+        if moment < begin:
+            trail.clear()
+            continue
+        shown += 1
         pictures = []
         for renderer, camera, width in ((main, chase, 1.), (top, above, 2.5)):
             renderer.update_scene(data, camera)
@@ -204,17 +219,17 @@ def render(directory):
             pictures.append(renderer.render())
         frame = pictures[0].copy()
         frame[10:10 + INSET[1], WIDTH - INSET[0] - 10:WIDTH - 10] = pictures[1]
-        frame = captions.write(frame, status)
+        frame = captions.write(frame, status, title)
         if video:
             video.stdin.write(frame.tobytes())
-        if index % (FPS * 5) == 0:
-            with open(directory / f'frame-{index // (FPS * 5):03d}.ppm', 'wb') as stream:
+        if (shown - 1) % (FPS * 5) == 0:
+            with open(directory / f'frame-{(shown - 1) // (FPS * 5):03d}.ppm', 'wb') as stream:
                 stream.write(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode())
                 stream.write(frame.tobytes())
     if video:
         video.stdin.close()
         video.wait(timeout=120)
-    print(f'{len(record["time"])} frames, {record["time"][-1] - record["time"][0]:.1f} s')
+    print(f'{shown} frames, {shown / FPS:.1f} s')
 
 
 if __name__ == '__main__':
