@@ -139,7 +139,10 @@ start_robot() {
     if "$headless"; then sim_args+=(--headless); fi
     if [[ -n "$record" ]]; then sim_args+=(--record "$run_dir/frames"); fi
     if [[ -n "$gantry" ]]; then sim_args+=(--gantry); fi
-    if [[ -n "$actors" ]]; then sim_args+=(--actors "$actors" --map-dir "$map_dir"); fi
+    if [[ -n "$actors" ]]; then sim_args+=(--actors "$actors"); fi
+    # The map's origin in the scene: needed to place people (their script is in scene
+    # coordinates) and to draw the planned route, which is in map coordinates, on a video.
+    if [[ "$stage" == nav ]]; then sim_args+=(--map-dir "$map_dir"); fi
     if [[ -n "$truth_objects" ]]; then sim_args+=(--truth-objects); fi
     start_bg mujoco "$sim/start.sh" simulator "${sim_args[@]}"
     wait_ready clock --seconds 25
