@@ -134,3 +134,24 @@ proximity_guard:
     push_speed: 0.2       # largest speed added to step away
     stuck_seconds: 1.0    # commanded but not moving for this long counts as leaning on something
     retreat_seconds: 1.0
+
+# The stock grid planner (GridBased, NavFn) gives up on any route longer than twice the
+# longer side of the map: 39 m in the 15x12 maze, where routes of 42-47 m are common, and it
+# then reports "failed to create a plan" although the way is open. LongRoute has no such
+# limit; the behavior tree asks it only when GridBased has failed, so every route GridBased
+# can plan stays as it was (with LongRoute for everything, the two people of the plaza's
+# `ambush` cast walked into the robot in all five runs: its routes run elsewhere).
+planner_server:
+  ros__parameters:
+    planner_plugins:
+    - GridBased
+    - LongRoute
+    LongRoute:
+      plugin: nav2_smac_planner/SmacPlanner2D
+      tolerance: 0.5
+      allow_unknown: false
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 2.0
+      cost_travel_multiplier: 2.0
+      use_final_approach_orientation: false

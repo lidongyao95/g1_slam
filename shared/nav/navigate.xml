@@ -22,7 +22,11 @@
       <PipelineSequence name="Navigate">
         <RateController hz="1.0">
           <Sequence>
-            <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+            <!-- GridBased cannot plan routes longer than twice the map's longer side; LongRoute can. -->
+            <Fallback>
+              <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+              <ComputePathToPose goal="{goal}" path="{path}" planner_id="LongRoute"/>
+            </Fallback>
             <RememberPath path="{path}" remembered="{route}"/>
           </Sequence>
         </RateController>
