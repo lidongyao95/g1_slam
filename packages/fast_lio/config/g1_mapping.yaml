@@ -1,7 +1,8 @@
 /**:
   ros__parameters:
     feature_extract_enable: false
-    point_filter_num: 3
+    # Mapping uses every point.
+    point_filter_num: 1
     max_iteration: 3
     # Each scan is reduced to one point per cube of this size, placed at the average of the
     # points inside. With 0.5 m cubes a cube at the foot of a wall mixes floor and wall

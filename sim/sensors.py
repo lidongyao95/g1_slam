@@ -92,15 +92,15 @@ class Sensors(Node):
         self.truth = self.create_publisher(PoseStamped, '/g1_sim/ground_truth', 10)
         self.imu_site = self.model.site('imu').id
         self.base = self.model.body('pelvis').id
-        # 180 directions round by 28 up and down, 5040 rays a scan, the same every scan.
-        # The MID-360 on the robot gives about 20000 points a scan in a pattern that never
-        # repeats. G1_LIDAR_RAYS=400x50 (round x up-and-down) gives that density and
-        # G1_LIDAR_SHIFT=1 shifts the pattern by a random fraction of its spacing every scan.
-        # Ten simulations side by side still keep up with real time at that density, but maps
-        # built with it are different enough that the relocalization check no longer passes,
-        # and telling objects apart turned out not to need it.
-        around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '180x28').split('x'))
-        self.ray_shift = os.environ.get('G1_LIDAR_SHIFT', '0') == '1'
+        # 400 directions round by 50 up and down, 20000 rays a scan, shifted by a random
+        # fraction of the ray spacing every scan: about what the MID-360 on the robot gives.
+        # With the old pattern (G1_LIDAR_RAYS=180x28 G1_LIDAR_SHIFT=0: 5040 rays, the same every
+        # scan) the map came out tilted by 0.2 degrees, because the first scans after setting
+        # off had only a sparse map to register against; with this one by 0.02 degrees.
+        # FAST-LIO keeps one core busy with 20000 points a scan, so while navigating it uses
+        # every third (point_filter_num in g1_walking.yaml); mapping uses them all.
+        around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '400x50').split('x'))
+        self.ray_shift = os.environ.get('G1_LIDAR_SHIFT', '1') == '1'
         self.ray_azimuth = np.linspace(-np.pi, np.pi, around, endpoint=False)
         self.ray_elevation = np.deg2rad(np.linspace(-52, 25, upward))
         self.ray_random = np.random.default_rng(0)
