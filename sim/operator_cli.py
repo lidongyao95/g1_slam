@@ -21,10 +21,20 @@ DOMAIN=os.environ.get('ROS_DOMAIN_ID','72')
 STATUS_FILE=ROOT/f'.deps/g1-controller/status-{DOMAIN}.txt'
 HOLD_TIMEOUT = .45
 MANUAL_COMMANDS = {
- 'w': (.15, 0., 0.), 's': (-.12, 0., 0.),
- 'a': (0., .15, 0.), 'd': (0., -.15, 0.),
- 'q': (0., 0., .2), 'e': (0., 0., -.2),
+ 'w': (.5, 0., 0.), 's': (-.3, 0., 0.),
+ 'a': (0., .3, 0.), 'd': (0., -.3, 0.),
+ 'q': (0., 0., .6), 'e': (0., 0., -.6),
 }
+# The walking policy does not hold a straight line by itself: with zero turn commanded it
+# still drifts, so while a moving key is held the heading at key-down is kept by feedback.
+STRAIGHT_KEYS = 'wsad'
+YAW_GAIN = 1.5      # turn rate per radian of heading error, 1/s
+YAW_LIMIT = .3      # largest correction, rad/s
+
+def heading_correction(target, yaw):
+ """Turn rate that brings the heading back to target; angles in radians, any winding."""
+ error=math.atan2(math.sin(target-yaw),math.cos(target-yaw))
+ return max(-YAW_LIMIT,min(YAW_LIMIT,YAW_GAIN*error))
 
 class Operator(Node):
  def __init__(self):
@@ -44,6 +54,9 @@ class Operator(Node):
   self.create_subscription(Bool,'/g1/nav_ready',lambda m:setattr(self,'nav_ready',m.data),10)
  def on_released(self,m):self.released=m.data;self.release_time=time.monotonic()
  def on_conf(self,m):self.confidence=m.data;self.conf_time=time.monotonic()
+ def yaw(self):
+  q=self.pose.pose.orientation
+  return math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))
  def until(self,condition,seconds):
   end=time.monotonic()+seconds
   while time.monotonic()<end:
@@ -123,11 +136,13 @@ class Operator(Node):
    raise RuntimeError('Released MuJoCo controller in manual velocity mode is required')
   cmd = Twist()
   cmd.linear.x, cmd.linear.y, cmd.angular.z = MANUAL_COMMANDS[direction]
+  heading = self.yaw() if direction in STRAIGHT_KEYS else None
   deadline = time.monotonic() + seconds
   try:
    while time.monotonic() < deadline:
     if not ready():
      raise RuntimeError('MuJoCo manual control lost during mapping')
+    if heading is not None: cmd.angular.z = heading_correction(heading, self.yaw())
     self.cmd_pub.publish(cmd)
     self.until(lambda: False, .08)
   finally:
@@ -146,8 +161,8 @@ class Operator(Node):
    raise RuntimeError('Released MuJoCo controller in manual velocity mode is required')
   def interrupt(signum,frame):raise KeyboardInterrupt
   previous={sig:signal.signal(sig,interrupt) for sig in (signal.SIGTERM,signal.SIGHUP)}
-  cmd=Twist();moving=False;last_press=0.;current=None
-  sys.stderr.write('实时控制：按住 w/a/s/d 移动、q/e 转向，松手即停；回车保存并结束\n')
+  cmd=Twist();moving=False;last_press=0.;current=None;heading=None
+  sys.stderr.write('实时控制：按住 w/a/s/d 移动（自动保持朝向）、q/e 转向，松手即停；回车保存并结束\n')
   sys.stderr.flush()
   try:
    tty.setcbreak(fd)
@@ -159,21 +174,24 @@ class Operator(Node):
      key=sys.stdin.read(1)
      if key in ('\r','\n'):break
      if key in (' ','x','X','\x1b'):
-      cmd=Twist();moving=False;current=None
+      cmd=Twist();moving=False;current=None;heading=None
      elif key in MANUAL_COMMANDS:
       cmd.linear.x,cmd.linear.y,cmd.angular.z=MANUAL_COMMANDS[key];moving=True
       last_press=time.monotonic()
       if key!=current:
        current=key
+       # 换键时记下此刻的朝向；q/e 是转向，不保持。
+       heading=self.yaw() if key in STRAIGHT_KEYS else None
        sys.stderr.write('按住 %s，松手即停\n' % key);sys.stderr.flush()
      else:
       continue
     elif moving and time.monotonic()-last_press>HOLD_TIMEOUT:
      # 终端长时间没有按键重复，说明键已松开：停止。
-     cmd=Twist();moving=False;current=None
+     cmd=Twist();moving=False;current=None;heading=None
      sys.stderr.write('按键已松开，停止\n');sys.stderr.flush()
     if not ready():
      raise RuntimeError('MuJoCo manual control lost during mapping')
+    if heading is not None:cmd.angular.z=heading_correction(heading,self.yaw())
     self.cmd_pub.publish(cmd)
   finally:
    termios.tcsetattr(fd,termios.TCSADRAIN,saved)
