@@ -34,6 +34,10 @@ class Judge(unittest.TestCase):
     def test_a_brush_still_passes_but_pressing_or_falling_fails(self):
         self.assertEqual(batch.judge(GOAL, dict(GOOD, contact='brush'), 0)[0], 'pass')
         self.assertEqual(batch.judge(GOAL, dict(GOOD, contact='collision'), 1)[0], 'fail')
+
+    def test_reached_far_from_the_goal_is_a_failure(self):
+        self.assertEqual(batch.judge(GOAL, dict(GOOD, final_goal_distance_m=.3), 0)[0], 'pass')
+        self.assertEqual(batch.judge(GOAL, dict(GOOD, final_goal_distance_m=5.3), 0)[0], 'fail')
         self.assertEqual(batch.judge(GOAL, dict(GOOD, contact='fell'), 1)[0], 'fail')
 
     def test_expected_outcome_is_compared(self):

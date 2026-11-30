@@ -26,6 +26,13 @@ sys.path.insert(0,str(ROOT/'sim'))
 from scene_map import read_origin,to_map
 DOMAIN=os.environ.get('ROS_DOMAIN_ID','72')
 STATUS_FILE=ROOT/f'.deps/g1-controller/status-{DOMAIN}.txt'
+ARRIVAL_TOLERANCE=.8   # the planner may move a blocked goal by 0.5 m and the goal checker allows 0.25 m
+
+def distance_from_goal(truth_xy,goal_xy,origin):
+ """How far the robot really is from the goal: its true place (scene) against the goal (map)."""
+ x,y,_=to_map(origin,*truth_xy)
+ return math.hypot(x-goal_xy[0],y-goal_xy[1])
+
 class Probe(Node):
  def __init__(self):
   super().__init__('g1_nav_goal_probe',parameter_overrides=[
@@ -267,12 +274,16 @@ def main():
    result['final_map_xy']=[final[2],final[3]]
    result['final_map_error_xy_m']=global_errors[-1]
    result['max_map_error_xy_m']=max(global_errors)
+   result['final_goal_distance_m']=distance_from_goal(final[:2],(args.x,args.y),origin)
   Path(args.output).write_text(json.dumps(result))
   n.destroy_node();rclpy.try_shutdown()
  expected=GoalStatus.STATUS_CANCELED if args.cancel_after is not None else GoalStatus.STATUS_SUCCEEDED
  problems=[]
  if result.get('goal_status')!=expected or result.get('timeout'):
   problems.append(f"goal status {result.get('goal_status')}, expected {expected}")
+ # Navigation saying "reached" is not enough: once it said so after 1 s, 5.3 m short of the goal.
+ elif expected==GoalStatus.STATUS_SUCCEEDED and result.get('final_goal_distance_m',0.)>ARRIVAL_TOLERANCE:
+  problems.append(f"navigation reported the goal reached, but the robot is {result['final_goal_distance_m']:.2f} m from it")
  if args.obstacle_after is not None and not result.get('obstacle_added'):problems.append('obstacle was not added')
  if args.obstacle_clear_after is not None and not result.get('obstacle_removed'):problems.append('obstacle was not removed')
  if result.get('realtime_ratio_low',1.)<.9:

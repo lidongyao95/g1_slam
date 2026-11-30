@@ -36,6 +36,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 STATUS = {4: 'reached', 5: 'canceled', 6: 'aborted'}
+ARRIVAL_TOLERANCE = .8   # as in tests/scenarios/nav_goal.py
 BASE_DOMAIN = 74         # where interactive runs go when nothing else is set (shared/lib.sh)
 
 
@@ -77,6 +78,9 @@ def judge(case, result, exit_code):
     status = 'timeout' if result.get('timeout') else STATUS.get(result.get('goal_status'), str(result.get('goal_status')))
     if status != expected:
         return 'fail', f'goal {status}, expected {expected}'
+    # Navigation once said "reached" a second after setting off, 5 m short of the goal.
+    if expected == 'reached' and result.get('final_goal_distance_m', 0.) > ARRIVAL_TOLERANCE:
+        return 'fail', f"reported reached, but {result['final_goal_distance_m']:.2f} m from the goal"
     if result.get('contact') in ('collision', 'fell'):
         return 'fail', f"contact: {result['contact']}"
     minimum = case.get('min_clearance')
