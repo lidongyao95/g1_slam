@@ -18,11 +18,10 @@ import scenes
 import gantry
 import scene_map
 from actors import Cast
+from action_msgs.msg import GoalStatusArray
 from visualization_msgs.msg import MarkerArray
 
 FIXED_OBSTACLE_PRESETS = ((3.6, -2.4), (-3.8, -2.6), (1.3, 2.1))
-MOVING_OBSTACLE_START = (2.2, -1.2)
-MOVING_OBSTACLE_END = (2.2, 1.2)
 
 
 class WalkingSim(Sensors):
@@ -78,6 +77,8 @@ class WalkingSim(Sensors):
         self.create_service(Trigger,'/g1/release',self.release)
         self.create_service(Trigger,'/g1/gantry_start',self.start_gantry)
         self.create_service(Trigger,'/g1/actors_start',self.start_actors)
+        # People set off with the first goal, whether it comes from --goal or from RViz.
+        self.create_subscription(GoalStatusArray,'/navigate_to_pose/_action/status',self.on_goal_status,10)
         self.objects_pub=self.create_publisher(MarkerArray,'/g1_sim/objects',10)
         self.seen_pub=self.create_publisher(MarkerArray,'/g1/objects',10)
         self.truth_objects=False
@@ -160,6 +161,10 @@ class WalkingSim(Sensors):
         sector=np.floor((np.arctan2(across,along)%(2*np.pi))/(np.pi/6)).astype(int)
         reach=np.zeros(12);np.maximum.at(reach,sector,np.hypot(along,across))
         return [float(along.min()),float(along.max()),float(across.min()),float(across.max()),*reach.tolist()]
+    def on_goal_status(self,m):
+        if self.cast and self.cast.started is None and any(s.status in (1,2) for s in m.status_list):
+            self.cast.start(self.data.time)
+            self.get_logger().info('First goal received: the people set off')
     def start_actors(self,req,res):
         if self.cast:self.cast.start(self.data.time)
         res.success=True
@@ -292,13 +297,16 @@ def main():
     p.add_argument('--moving-speed', type=float, default=.2, help='Patrol speed in m/s')
     args=p.parse_args()
     scene=scenes.load(args.scene)
-    for name,value in zip(('start_x','start_y','start_yaw','obstacle_x','obstacle_y'),(*scene.start,*scene.obstacle)):
+    # A scene without an obstacle keeps the hidden block at its start; the launcher never shows it.
+    for name,value in zip(('start_x','start_y','start_yaw','obstacle_x','obstacle_y'),
+                          (*scene.start,*(scene.obstacle or scene.start[:2]))):
         if getattr(args,name) is None:setattr(args,name,value)
     if args.moving_obstacle:
         if args.moving_to is not None:
             p.error('--moving-obstacle and --moving-to are mutually exclusive')
-        args.obstacle_x, args.obstacle_y = MOVING_OBSTACLE_START
-        args.moving_to = MOVING_OBSTACLE_END
+        if not scene.moving_obstacle:
+            p.error(f'scene {args.scene} has no moving obstacle')
+        (args.obstacle_x, args.obstacle_y), args.moving_to = scene.moving_obstacle
     if args.fixed_obstacles is not None:
         if args.fixed_obstacle:
             p.error('--fixed-obstacles and --fixed-obstacle are mutually exclusive')

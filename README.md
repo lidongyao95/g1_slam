@@ -21,6 +21,7 @@
 ./g1_slam setup            # 安装依赖并编译
 ./g1_slam sim map          # 仿真：建图
 ./g1_slam sim nav          # 仿真：定位和导航
+./g1_slam sim scenes       # 仿真：每个场景可用的目标、人物组和障碍
 ./g1_slam test             # 运行测试
 
 ./g1_slam robot map 地图名  # 真机：建图

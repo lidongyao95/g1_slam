@@ -29,7 +29,11 @@
 
 按住键才会走，松手就停。键盘焦点要在终端窗口上。走到的地方才会进地图，所以把之后要导航的区域都走一遍，然后按回车。
 
-地图保存在 `sim/generated/maps/room/`。
+前进约 0.5 m/s，后退和平移约 0.3 m/s。按住 `w`、`s`、`a`、`d` 时程序会保持按下那一刻的朝向，所以走的是直线；要拐弯就用 `q` / `e`。松手后机器人还会再走出大约 20 cm，靠近墙时早一点松手。
+
+地图保存在 `sim/generated/maps/room/`。保存时会去掉空地上零星的孤立点，它们是行走时偶尔产生的杂点，不是障碍物。
+
+再建一次同名的地图会覆盖旧的，而且旧地图在建图一开始就被删除。想留着旧的，就给新地图另起名字（见下面的“保存多张地图”）。
 
 ## 第二步：导航
 
@@ -80,23 +84,44 @@
 
 MuJoCo 和 RViz 的窗口要开在图形桌面上。通过远程桌面或 SSH 使用服务器时，见[共用一台电脑](multiuser/README.md)里的“窗口开在哪里”。
 
+## 每个场景能用什么
+
+目标名、人物组和障碍是每个场景自己定义的，不能随意搭配。查看：
+
+```bash
+./g1_slam sim scenes
+```
+
+| 场景 | 目标（`--goal`） | 人物组（`--actors`） | 障碍 |
+| --- | --- | --- | --- |
+| `room` | `far`、`near` | 没有 | `--obstacle-after`、`--moving-obstacle` |
+| `office` | `b`、`c`、`d`、`corridor` | 有，见下面 | 没有 |
+| `plaza` | `across`、`east`、`north` | 有，见下面 | `--obstacle-after` |
+| 三个迷宫 | `opposite`、`side` | 没有 | `--obstacle-after` |
+
+用了场景没有的参数，程序会直接说明并退出，不会启动仿真。比如在 `room` 里加 `--actors`，会提示哪些场景有人物组。
+
+`--goal` 也可以写坐标（`--goal X Y`），所有场景都能用。
+
 ## 常用变化
 
-**不用鼠标，直接给目标坐标：**
+**不用鼠标，直接给目标：**
 
 ```bash
 ./g1_slam sim nav --goal 3.0 0.0
 ```
 
-机器人走到 (3.0, 0.0) 后程序报告结果。
+机器人走到 (3.0, 0.0) 后程序报告结果。程序默认等 45 秒，场景里有人（用了 `--actors`）时默认等 150 秒；路远就自己加 `--timeout 秒数`。结果里的 `final_map_error_xy_m` 是结束时定位位置和真实位置的差距。
 
 **走到一半放一个障碍物**，看它绕路：
 
 ```bash
-./g1_slam sim nav --goal 3.0 0.0 --obstacle-after 2
+./g1_slam sim nav --goal near --obstacle-after 2
 ```
 
-**场景里加一块来回移动的挡板：**
+障碍放在场景里固定的位置，通常正好挡在去某个目标的路上（`./g1_slam sim scenes` 会写明是哪个）。去别的目标不一定遇得到它，这时程序会提醒一句。
+
+**场景里加一块来回移动的挡板**（只有 `room` 有）：
 
 ```bash
 ./g1_slam sim nav --moving-obstacle
@@ -109,6 +134,8 @@ MuJoCo 和 RViz 的窗口要开在图形桌面上。通过远程桌面或 SSH �
 ./g1_slam sim nav --scene office --goal d --actors door --detector
 ```
 
+人和物体在第一个目标发出时开始行动。目标可以用 `--goal` 给；想自己选目标，就不写 `--goal`，启动后在 RViz 里点。
+
 `--actors` 选一组安排好的人和物体：`door`（有人在门口站一会儿再走开）、`door-forever`（一直站着）、`box-door`、`table-door`、`panel-door`（门口放箱子、圆桌、挡板）、`corridor`（有人在走廊里来回走）、`crossing`（有人反复横穿走廊）、`gallery`（走廊里人、箱子、圆桌、挡板各一个）。
 
 `--detector` 让机器人用雷达分辨挡路的是什么。是人就走到跟前等，最多等一分钟；是箱子、圆桌或挡板就观察几秒后放弃，并说明原因。真机上不做这种识别；如果要做，可以用 G1 的相机配合 YOLO。
@@ -120,7 +147,7 @@ MuJoCo 和 RViz 的窗口要开在图形桌面上。通过远程桌面或 SSH �
 ./g1_slam sim nav --scene plaza --goal across --actors crowd --truth-objects
 ```
 
-`crowd` 是十个人在广场上来回走；`ambush` 是两个人算好时间横穿机器人的路线，而且不看路。机器人会预判走动的人两三秒后的位置：会撞上就减速让人先过、停下或横移。想看没有预判时的样子，加 `--params tests/scenarios/no_prediction.yaml`。
+`crowd` 是十个人在广场上来回走，`few` 是其中四个；`ambush` 是两个人算好时间横穿机器人的路线，而且不看路；`crossers` 是三个人来回横穿广场，也不看路。机器人会预判走动的人两三秒后的位置：会撞上就减速让人先过、停下或横移。想看没有预判时的样子，加 `--params tests/scenarios/no_prediction.yaml`。
 
 `--truth-objects` 由仿真器直接告诉机器人 6 米内的人在哪；换成 `--detector` 就是用雷达自己识别，位置没那么准，避让效果差一些。
 
@@ -172,6 +199,14 @@ MuJoCo 和 RViz 的窗口要开在图形桌面上。通过远程桌面或 SSH �
 | `controller.log` | 行走控制器 |
 | `mapping.log` / `localization.log` | 建图 / 定位 |
 | `nav2.log` | 导航 |
+
+常见情况：
+
+| 现象 | 处理 |
+| --- | --- |
+| 提示“场景 … 没有人物组”或“不支持 …” | 这个场景没有这个参数，用 `./g1_slam sim scenes` 看它有什么 |
+| 提示“目标没有按预期完成”，`nav_goal.log` 里有 `"timeout": true` | 机器人还在走，只是时间到了。加 `--timeout 秒数` |
+| 加了 `--actors`，人站着不动 | 人在第一个目标发出后才开始走，在 RViz 里点一个目标 |
 
 终端提示“已有一轮仿真在运行”时，回到之前的终端按 `Ctrl+C`，或者运行：
 

@@ -30,6 +30,7 @@ from tf2_ros import TransformBroadcaster
 import scene_map
 import scenes
 from actors import Cast
+from action_msgs.msg import GoalStatusArray
 from visualization_msgs.msg import MarkerArray
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +71,8 @@ class LiteSim(Node):
         # What a detector would report: only the people and boxes the lidar can see.
         self.detected_pub = self.create_publisher(MarkerArray, '/g1/objects', 10)
         self.create_service(Trigger, '/g1/actors_start', self.start_actors)
+        # People set off with the first goal, whether it comes from --goal or from RViz.
+        self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.on_goal_status, 10)
         self.rate = rate
         self.noise = noise
         self.random = np.random.default_rng(0)
@@ -82,7 +85,7 @@ class LiteSim(Node):
         self.contacts = 0
         self.rectangles = np.array([(b.x, b.y, b.half_x, b.half_y, b.height) for b in scene.boxes])
         self.obstacle_active = False
-        self.obstacle = np.array([*scene.obstacle, .35, .35, 1.5])
+        self.obstacle = np.array([*(scene.obstacle or scene.start[:2]), .35, .35, 1.5])
         angles = np.linspace(-np.pi, np.pi, 360, endpoint=False)
         self.ray_angles = angles
         domain = os.environ.get('ROS_DOMAIN_ID', '72')
@@ -104,6 +107,11 @@ class LiteSim(Node):
         self.create_subscription(Bool, '/g1/nav_enable', lambda m: setattr(self, 'nav_enabled', m.data), 10)
         self.create_service(Trigger, '/g1/release', self.accept)
         self.create_service(SetBool, '/g1/obstacle', self.set_obstacle)
+
+    def on_goal_status(self, message):
+        if self.cast and self.cast.started is None and any(status.status in (1, 2) for status in message.status_list):
+            self.cast.start(self.time)
+            self.get_logger().info('First goal received: the people set off')
 
     def start_actors(self, request, response):
         if self.cast:

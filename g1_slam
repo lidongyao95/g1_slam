@@ -21,6 +21,7 @@ usage() {
   ./g1_slam setup                安装依赖并编译
   ./g1_slam sim map [地图名]      在虚拟房间里走一圈并保存地图
   ./g1_slam sim nav [地图名]      用保存的地图定位和导航
+  ./g1_slam sim scenes           列出每个场景可用的目标、人物组和障碍
   ./g1_slam test                 运行单元测试
   ./g1_slam test sim             运行全部仿真场景测试（并行）
   ./g1_slam batch 批量文件       并行运行一批自己定义的仿真，见 tests/batch.py 开头的说明

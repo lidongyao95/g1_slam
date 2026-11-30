@@ -7,6 +7,7 @@ maps="$repo/sim/generated/maps"
 headless=false
 scene= start=() start_yaw=
 profile=full
+injected=false
 goal=() goal_name= obstacle=() test_options=() record= gantry= extra_params= lite= rate=1 actors= detector= truth_objects= title=
 
 usage() {
@@ -14,22 +15,23 @@ usage() {
 用法：
   ./g1_slam sim map [地图名] [--scene 场景] [--gantry]
   ./g1_slam sim nav [地图名] [--scene 场景] [--goal X Y | --goal 目标名]
+  ./g1_slam sim scenes           列出每个场景可用的目标、人物组和障碍
 
 场景：$(scene_tool list)
       默认 room。地图名默认和场景同名，保存在 sim/generated/maps/ 下。
+      目标名、人物组和障碍每个场景各不相同，场景没有的会被拒绝；用 ./g1_slam sim scenes 查看。
 没有图形界面时自动以无窗口方式运行，也可以加 --headless 强制无窗口。
 
-map：按住 w/a/s/d 前后左右移动，q/e 转向，松手即停，回车保存。
+map：按住 w/a/s/d 前后左右移动（约 0.5 m/s，自动保持朝向走直线），q/e 转向，松手即停，回车保存。
+     同名的旧地图在建图开始时就被删除；想保留就换一个地图名。
      --gantry：不用键盘，由吊架吊着机器人沿场景里的每一条通道走一遍，自动保存。
-nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目标并等待结果。
+nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目标并等待结果，不写就自己点。
 
      --lite：用简化仿真代替 MuJoCo。机器人是一个按实测响应跟随速度指令的圆盘，
              没有物理、行走策略、FAST-LIO 和地图定位，启动快、占用小，用来快速试导航逻辑。
              --rate N 让简化仿真以 N 倍速运行。结果要回到完整仿真里确认。
 
-nav 的其他参数：
-  --actors 名称          场景里加入按脚本站立或走动的人和箱子（office 场景：door、door-forever、
-                         box-door、passage、corridor），发出目标时开始行动
+nav 的参数，所有场景都能用：
   --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
   --truth-objects        不用雷达识别，由仿真器直接给出 6 米内人和物体的类别与位置（对照用）
   --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下。
@@ -39,11 +41,15 @@ nav 的其他参数：
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
   --start X Y            机器人起点（默认用场景的起点）
   --start-yaw RAD        机器人起始朝向
-  --moving-obstacle      场景里加一块来回移动的挡板
-  --obstacle-after N     发出目标 N 秒后放入障碍
+  --cancel-after N       发出 --goal 的目标 N 秒后取消
+  --timeout N            等 --goal 的目标完成的最长时间，默认 45 秒；用了 --actors（场景里有人）时默认 150 秒
+
+nav 的参数，只有部分场景支持（./g1_slam sim scenes 列出哪些场景有什么）：
+  --actors 名称          场景里加入按脚本站立或走动的人和物体。第一个目标发出时他们开始行动，
+                         不管目标来自 --goal 还是 RViz
+  --obstacle-after N     发出 --goal 的目标 N 秒后放入障碍
   --obstacle-clear-after N  放入障碍 N 秒后移走
-  --cancel-after N       N 秒后取消目标
-  --timeout N            等目标完成的最长时间，默认 45 秒
+  --moving-obstacle      场景里加一块来回移动的挡板
 EOF
 }
 
@@ -51,7 +57,7 @@ scene_tool() { (cd "$sim" && /usr/bin/python3 scene_map.py "$@"); }
 is_number() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 
 parse_options() {
-    local injected=false clearing=false
+    local clearing=false
     while (($#)); do
         case "$1" in
             -h|--help) usage; exit 0 ;;
@@ -112,6 +118,15 @@ resolve_scene() {
     local pose
     pose=$(scene_tool start "$scene") || usage_error "没有场景 $scene；可选：$(scene_tool list)"
     read -r scene_x scene_y scene_yaw <<<"$pose"
+    # Refuse what this scene does not offer before anything is started.
+    local -a wanted=()
+    local remark
+    [[ -z "$actors" ]] || wanted+=(--actors "$actors")
+    [[ -z "$goal_name" ]] || wanted+=(--goal "$goal_name")
+    ! "$injected" || wanted+=(--obstacle)
+    ((${#obstacle[@]} == 0)) || wanted+=(--moving-obstacle)
+    remark=$(scene_tool check "$scene" "${wanted[@]}") || usage_error "$remark"
+    [[ -z "$remark" ]] || say "$remark"
     if ((${#start[@]})); then scene_x=${start[0]}; scene_y=${start[1]}; fi
     if [[ -n "$start_yaw" ]]; then scene_yaw=$start_yaw; fi
 }
@@ -217,7 +232,9 @@ run_mapping() {
     # The 10 cm mapping voxels give a dense cloud, so walls are kept at their measured
     # thickness. Growing them by a cell (the exporter's default, meant for sparse scans)
     # leaves an 80 cm corridor no wider than the robot.
-    export_map --resolution 0.05 --dilate 0
+    # Over a large scene the map's floor comes out bent by more than 10 cm, so the floor is
+    # measured place by place.
+    export_map --resolution 0.05 --dilate 0 --floor-model local
     scene_tool origin "$scene" "$map_dir" "$scene_x" "$scene_y" "$scene_yaw" ${gantry:+--gantry}
     say "建图完成：$map_dir"
     say "下一步：./g1_slam sim nav $map_name"
@@ -267,7 +284,10 @@ run_navigation() {
     say "定位和导航已就绪。在 RViz 里用 Nav2 Goal 点目标；Ctrl+C 结束。"
     if ((${#goal[@]})); then
         local status=0
-        /usr/bin/python3 "$repo/tests/scenarios/nav_goal.py" "${goal[@]}" "${test_options[@]}" --keep-nav \
+        # Walking round people takes much longer than the empty scene; give such runs more time
+        # unless the caller chose a limit.
+        if [[ -n "$actors" && " ${test_options[*]} " != *" --timeout "* ]]; then test_options+=(--timeout 150); fi
+        /usr/bin/python3 "$repo/tests/scenarios/nav_goal.py" "${goal[@]}" "${test_options[@]}" --keep-nav --map-dir "$map_dir" \
             --output "$run_dir/nav_goal.json" 2>&1 | tee "$run_dir/nav_goal.log" || status=$?
         "$repo/.deps/venv/bin/python" "$repo/tests/scenarios/plot_run.py" "$run_dir/nav_goal.json" "$map_dir" "$run_dir/run.png" \
             >/dev/null 2>"$run_dir/plot.log" || say "没有画出轨迹图，见 plot.log"
@@ -293,8 +313,9 @@ finish_recording() {
 
 case "${1:-}" in
     ''|-h|--help) usage; exit 0 ;;
+    scenes) scene_tool describe; exit 0 ;;
     map|nav) stage=$1; shift ;;
-    *) usage_error "请选择 map 或 nav" ;;
+    *) usage_error "请选择 map、nav 或 scenes" ;;
 esac
 map_name=
 if [[ -n "${1:-}" && "$1" != -* ]]; then map_name=$1; shift; fi

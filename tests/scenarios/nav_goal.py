@@ -4,6 +4,7 @@ import json
 import argparse
 import math
 import os
+import sys
 import time
 from pathlib import Path
 import rclpy
@@ -21,6 +22,8 @@ from visualization_msgs.msg import MarkerArray
 from tf2_ros import Buffer, TransformListener
 
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'sim'))
+from scene_map import read_origin,to_map
 DOMAIN=os.environ.get('ROS_DOMAIN_ID','72')
 STATUS_FILE=ROOT/f'.deps/g1-controller/status-{DOMAIN}.txt'
 class Probe(Node):
@@ -158,6 +161,7 @@ def main():
  parser.add_argument('--obstacle-after',type=float,default=None)
  parser.add_argument('--obstacle-clear-after',type=float,default=None)
  parser.add_argument('--keep-nav',action='store_true')
+ parser.add_argument('--map-dir',help='map folder; its origin.json places the map in the scene')
  parser.add_argument('--output',default=str(ROOT/'sim/generated/nav_goal_validation.json'))
  args=parser.parse_args();rclpy.init(args=[]);n=Probe();result={'goal':[args.x,args.y,args.yaw]}
  try:
@@ -248,12 +252,16 @@ def main():
   if forward:
    result['command_speed_median_mps']=round(forward[len(forward)//2],2)
    result['command_speed_max_mps']=round(forward[-1],2)
+  # The simulator reports the true position in scene coordinates; the map's origin is where
+  # mapping began, so the true position is moved into the map before the two are compared.
+  origin=read_origin(args.map_dir) if args.map_dir else {'x':0.,'y':0.,'yaw':0.}
   global_samples=[]
   for sample in n.trace:
    if len(sample)>=10 and sample[8] is not None:
     global_samples.append((sample[1],sample[2],sample[8],sample[9]))
   if global_samples:
-   global_errors=[math.hypot(mx-tx,my-ty) for tx,ty,mx,my in global_samples]
+   global_errors=[math.hypot(mx-ex,my-ey) for (ex,ey,_),mx,my in
+                  ((to_map(origin,tx,ty),mx,my) for tx,ty,mx,my in global_samples)]
    final=global_samples[-1]
    result['final_truth_xy']=[final[0],final[1]]
    result['final_map_xy']=[final[2],final[3]]

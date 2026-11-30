@@ -31,7 +31,11 @@ class Scene:
     floor: tuple                      # xmin, xmax, ymin, ymax of the walkable area
     start: tuple = (0.0, 0.0, 0.0)    # x, y, yaw
     goals: dict = field(default_factory=dict)
-    obstacle: tuple = (2.2, 0.4)      # where the test obstacle appears when it is switched on
+    # What a scene does not declare, the launcher refuses: goals, casts and obstacles below
+    # are the whole list of what can be asked of it (`./g1_slam sim scenes` prints them).
+    obstacle: tuple = ()              # where the obstacle of --obstacle-after appears; () = not offered
+    obstacle_goal: str = ''           # the goal whose way that obstacle blocks
+    moving_obstacle: tuple = ()       # the two ends between which the panel of --moving-obstacle moves
     route: list = field(default_factory=list)   # corners the mapping gantry visits, starting at `start`
     corridor: float = 0.0             # width of the narrowest corridor in metres; 0 for open scenes
     actors: dict = field(default_factory=dict)  # named casts of people and boxes, chosen with --actors
@@ -44,7 +48,8 @@ def room():
              Box(3, 1.5, .5, .6, 1.6, 'furniture'), Box(-2, -2, .4, .7, 2.0, 'furniture'),
              Box(-3, 2, .8, .4, 1.2, 'furniture')]
     route = [(0, 0), (5, 0), (5, -3.2), (-5, -3.2), (-5, 0), (-5, 3.2), (5, 3.2), (5, 0), (0, 0)]
-    return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)}, route=route)
+    return Scene('room', boxes, (-6, 6, -4, 4), goals={'far': (4.5, 3.0), 'near': (3.0, 0.0)}, route=route,
+                 obstacle=(2.2, 0.4), obstacle_goal='near', moving_obstacle=((2.2, -1.2), (2.2, 1.2)))
 
 
 def plaza():
@@ -63,7 +68,7 @@ def plaza():
              for i, (a, b, speed, wait) in enumerate(lines)]
     return Scene('plaza', boxes, (0, 18, 0, 12), start=(1.5, 1.5, 0.),
                  goals={'across': (16.5, 10.5), 'east': (16.5, 1.5), 'north': (1.5, 10.5)},
-                 obstacle=(9, 6), route=route, actors={
+                 obstacle=(9, 6), obstacle_goal='across', route=route, actors={
                      'crowd': crowd, 'few': crowd[::3],
                      # Three people who do not look where they are going cross the robot's way
                      # to the far corner. Nobody stops for the robot here.
@@ -127,7 +132,7 @@ def office():
     }
     return Scene('office', boxes, (0, 14, 0, 9), start=(1.5, 1.5, 0.),
                  goals={'b': (12, 1.5), 'c': (1.5, 7.5), 'd': (12, 7.5), 'corridor': (13, 4.5)},
-                 obstacle=(7, 4.5), route=route, corridor=1.0, actors=actors)
+                 route=route, corridor=1.0, actors=actors)
 
 
 def hall(width, depth, margin=1.5):
@@ -216,7 +221,7 @@ def maze_loop(corridor=1.0, size=5):
                  start=(*start, 0.0),
                  goals={'opposite': cell_center(size - 1, size - 1, pitch),
                         'side': cell_center(size - 1, 0, pitch)},
-                 obstacle=cell_center(size // 2, 0, pitch),
+                 obstacle=cell_center(size // 2, 0, pitch), obstacle_goal='side',
                  route=traverse(size, size, edges, pitch), corridor=corridor)
 
 
