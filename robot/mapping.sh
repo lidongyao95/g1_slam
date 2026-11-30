@@ -9,8 +9,9 @@ usage() {
   ./g1_slam robot map 地图名 [--seconds N]
       启动雷达和 FAST-LIO，带着机器人走一圈，按回车保存并导出地图。
       --seconds N：不等回车，采集 N 秒后自动保存。
-  ./g1_slam robot export 地图名 [--resolution 米] [--voxel 米] [--max-range 米]
+  ./g1_slam robot export 地图名 [--resolution 米] [--voxel 米] [--max-range 米] [--min-points N]
       用已有的点云重新导出地图（想换分辨率或裁剪范围时用）。
+      --min-points N：相连的一小团障碍格总共不足 N 个点就当作杂点去掉，默认 3；写 1 全部保留。
 
 现场有人走动时，用 DUFOMap 去掉动态点（可选）：
   ./g1_slam robot scans 名称 --lidar-in-body X Y Z [--frames N]
@@ -103,7 +104,7 @@ case "$mode" in
             case "$1" in
                 --resolution) resolution=$2 ;;
                 --voxel) voxel=$2 ;;
-                --max-range) options+=("$1" "$2") ;;
+                --max-range|--min-points) options+=("$1" "$2") ;;
                 *) usage_error "未知参数 $1" ;;
             esac
             shift 2

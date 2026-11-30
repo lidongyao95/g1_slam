@@ -45,11 +45,54 @@ def fit_floor_plane(xyz):
             'rms_m': float(np.sqrt(np.mean(((selected - center) @ normal) ** 2)))}
 
 
+def local_floor(xyz, cell=2.0):
+    """Height of the floor under every point, and under the map origin.
+
+    Over a large area the floor of a FAST-LIO map is not flat: in the 17 m maze it sags by
+    17 cm from one corner to the other. One floor height for the whole map then leaves
+    almost nothing of the 20 cm that separates floor from obstacle. So the floor is measured
+    per 2 m square (its lowest layer of points), gaps are filled from
+    the nearest square, and the heights are blended between squares."""
+    x0, y0 = xyz[:, 0].min(), xyz[:, 1].min()
+    columns = int((xyz[:, 0].max() - x0) / cell) + 1
+    rows = int((xyz[:, 1].max() - y0) / cell) + 1
+    square = ((xyz[:, 1] - y0) / cell).astype(int) * columns + ((xyz[:, 0] - x0) / cell).astype(int)
+    order = np.argsort(square, kind='stable')
+    keys, starts = np.unique(square[order], return_index=True)
+    grid = np.full(rows * columns, np.nan, np.float32)
+    for key, heights in zip(keys, np.split(xyz[order, 2], starts[1:])):
+        if len(heights) >= 30:
+            # Between maze panels most points are on the panels, so the floor is taken as
+            # the lowest layer: the points within 6 cm of the square's lowest hundredth.
+            lowest = np.percentile(heights, 1)
+            grid[key] = np.median(heights[heights < lowest + .06])
+    grid = grid.reshape(rows, columns)
+    if np.isnan(grid).all():
+        raise ValueError('No floor found for the local floor model')
+    known = (~np.isnan(grid)).astype(np.uint8)
+    # Every empty square takes the height of the nearest measured one.
+    _, nearest = cv2.distanceTransformWithLabels(1 - known, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    values = np.zeros(nearest.max() + 1, np.float32)
+    values[nearest[known > 0]] = grid[known > 0]
+    grid = cv2.blur(values[nearest], (3, 3), borderType=cv2.BORDER_REPLICATE)
+
+    def height(x, y):
+        # Blend between the centres of the squares.
+        gx = np.clip((np.asarray(x, np.float32) - x0) / cell - .5, 0, columns - 1)
+        gy = np.clip((np.asarray(y, np.float32) - y0) / cell - .5, 0, rows - 1)
+        ix, iy = np.minimum(gx.astype(int), columns - 1), np.minimum(gy.astype(int), rows - 1)
+        jx, jy = np.minimum(ix + 1, columns - 1), np.minimum(iy + 1, rows - 1)
+        fx, fy = gx - ix, gy - iy
+        return ((grid[iy, ix] * (1 - fx) + grid[iy, jx] * fx) * (1 - fy)
+                + (grid[jy, ix] * (1 - fx) + grid[jy, jx] * fx) * fy)
+    return height(xyz[:, 0], xyz[:, 1]), float(height([0.], [0.])[0])
+
+
 def export(source, out, resolution, known_free_radius, *, floor_band=.15,
            obstacle_min=.2, obstacle_max=1.8, max_range=None, floor_model='percentile',
-           voxel_size=0.0, dilate=1):
-    if floor_model not in ('percentile', 'plane'):
-        raise ValueError('Floor model must be percentile or plane')
+           voxel_size=0.0, dilate=1, min_points=3):
+    if floor_model not in ('percentile', 'plane', 'local'):
+        raise ValueError('Floor model must be percentile, plane or local')
     values = (resolution, known_free_radius, floor_band, obstacle_min, obstacle_max, voxel_size)
     if not all(map(math.isfinite, values)):
         raise ValueError('Projection parameters must be finite')
@@ -59,6 +102,8 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
         raise ValueError('Obstacle minimum must be below obstacle maximum')
     if voxel_size < 0:
         raise ValueError('3D voxel size must be nonnegative')
+    if min_points < 1:
+        raise ValueError('Minimum points per obstacle must be at least 1')
     if max_range is not None and (not math.isfinite(max_range) or max_range <= 0):
         raise ValueError('Maximum range must be finite and positive')
     xyz=read_pcd(source)
@@ -77,6 +122,11 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
         normal = np.asarray(floor_fit['normal'])
         floor_z = float(-floor_fit['plane_offset_m'] / normal[2])
         above_floor = projected @ normal + floor_fit['plane_offset_m']
+    elif floor_model == 'local':
+        # floor_z becomes the floor where mapping began: that is where navigation starts
+        # counting heights from.
+        floor_under, floor_z = local_floor(projected)
+        above_floor = projected[:, 2] - floor_under
     else:
         above_floor = projected[:, 2] - floor_z
     ox=float(np.floor((projected[:,0].min()-.5)/resolution)*resolution)
@@ -92,6 +142,17 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
     obstacle_band=(above_floor>obstacle_min)&(above_floor<obstacle_max)
     floor[iy[floor_mask],ix[floor_mask]]=1
     obstacle[iy[obstacle_band],ix[obstacle_band]]=1
+    # A walked map carries a few dozen stray points in mid-air, one at a time, and each one
+    # would become an obstacle cell in open floor. A real object is hit again and again
+    # (tens of points a cell), so a group of touching cells resting on fewer than
+    # min_points points in all is dropped.
+    support=np.zeros((height,width),np.int64)
+    np.add.at(support,(iy[obstacle_band],ix[obstacle_band]),1)
+    groups,labels=cv2.connectedComponents(obstacle,connectivity=8)
+    weak=np.bincount(labels.ravel(),weights=support.ravel(),minlength=groups)<min_points
+    weak[0]=False                                   # label 0 is the background
+    stray_cells=int(weak[labels].sum())
+    obstacle[weak[labels]]=0
     cover=cv2.dilate(floor,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(int(.8/resolution)//2*2+1,)*2))
     if known_free_radius>0:
         cx=int((0.-ox)/resolution);cy=int((0.-oy)/resolution)
@@ -134,10 +195,13 @@ def export(source, out, resolution, known_free_radius, *, floor_band=.15,
           'z_percentiles': z_percentiles, 'floor_band': floor_band,
           'obstacle_min': obstacle_min, 'obstacle_max': obstacle_max,
           'origin_cell': origin_cell,
+          'min_points': min_points, 'stray_cells_removed': stray_cells,
           'free_cells':int((image==254).sum()),
           'occupied_cells':int((image==0).sum()),'unknown_cells':int((image==205).sum())}
     if floor_fit is not None:
         meta.update(floor_model=floor_model, floor_fit=floor_fit)
+    if floor_model == 'local':
+        meta.update(floor_model=floor_model, floor_range=[float(floor_under.min()), float(floor_under.max())])
     (out/'metadata.json').write_text(json.dumps(meta,indent=2))
     print(json.dumps(meta,indent=2))
 
@@ -151,16 +215,20 @@ def main():
     p.add_argument('--obstacle-min', type=float, default=.2, help='Minimum obstacle height above estimated ground')
     p.add_argument('--obstacle-max', type=float, default=1.8, help='Maximum obstacle height above estimated ground')
     p.add_argument('--max-range', type=float, help='Limit 2D projection to this radius in metres around the mapping start')
-    p.add_argument('--floor-model', choices=('percentile', 'plane'), default='percentile',
-                   help='Use plane for a tilted, predominantly planar indoor floor')
+    p.add_argument('--floor-model', choices=('percentile', 'plane', 'local'), default='percentile',
+                   help='plane for a tilted, flat indoor floor; local measures the floor per 2 m square, '
+                        'for large maps whose floor comes out bent')
     p.add_argument('--dilate', type=int, default=1,
                    help='Cells to grow obstacles by; 0 keeps walls at their measured thickness')
+    p.add_argument('--min-points', type=int, default=3,
+                   help='Obstacle cells that touch and rest on fewer points than this in all are dropped; 1 keeps everything')
     args=p.parse_args()
     try:
         export(args.pcd, args.out, args.resolution, args.known_free_radius,
                floor_band=args.floor_band, obstacle_min=args.obstacle_min,
                obstacle_max=args.obstacle_max, max_range=args.max_range,
-               floor_model=args.floor_model, voxel_size=args.voxel, dilate=args.dilate)
+               floor_model=args.floor_model, voxel_size=args.voxel, dilate=args.dilate,
+               min_points=args.min_points)
     except (ValueError, OSError, KeyError) as error:
         p.error(str(error))
 if __name__=='__main__':main()
