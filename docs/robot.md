@@ -125,4 +125,4 @@ http://127.0.0.1:18081/
 | 定位超时 | 看 `localization.log`；确认机器人在地图范围内，周围和建图时差别不大 |
 | 网页提示 `FSM_NOT_501` | 按“第三步 1”切到 501 |
 | 网页打不开 | 确认 `ssh -N -L` 那个终端还在运行 |
-| 提示已有程序在运行 | `python3 shared/processes.py --stop --domain 223` |
+| 提示已有程序在运行 | `./g1_slam stop --domain 223` |

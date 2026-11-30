@@ -5,6 +5,7 @@
 !/.deps/src/
 !/.deps/src/*
 /sim/generated/
+/local.conf
 __pycache__/
 
 # Local real-robot bags, replay logs and derived scan artifacts.

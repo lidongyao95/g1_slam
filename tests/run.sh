@@ -66,7 +66,7 @@ case "${1:-unit}" in
     walk)
         mkdir -p "$out"
         ros_env
-        export ROS_DOMAIN_ID=${G1_TEST_DOMAIN:-81}
+        export ROS_DOMAIN_ID=${G1_TEST_DOMAIN:-$ROS_DOMAIN_ID}
         setsid "$repo/sim/start.sh" simulator --headless >"$out/walk_simulator.log" 2>&1 &
         simulator=$!
         trap 'stop_session "$simulator"; [[ -z "${controller:-}" ]] || stop_session "$controller"' EXIT

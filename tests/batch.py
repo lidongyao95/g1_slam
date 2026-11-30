@@ -36,7 +36,21 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 STATUS = {4: 'reached', 5: 'canceled', 6: 'aborted'}
-FIRST_DOMAIN = 101       # away from the domains used for interactive runs
+BASE_DOMAIN = 74         # where interactive runs go when nothing else is set (shared/lib.sh)
+
+
+def default_first_domain(environment=os.environ):
+    """Batches use the domains right after the account's own one (local.conf, or ROS_DOMAIN_ID)."""
+    return int(environment.get('ROS_DOMAIN_ID') or BASE_DOMAIN) + 1
+
+
+def check_domains(first, jobs):
+    """Refuse domains whose ports Linux also hands out to other programs (102-214) or that do not exist."""
+    last = first + jobs - 1
+    if first < 1 or last > 232 or (first <= 214 and last >= 102):
+        return (f'ROS domains {first}-{last} are not usable: stay within 1-101 or 215-232. '
+                'Lower ROS_DOMAIN in local.conf, --first-domain or --jobs.')
+    return None
 
 
 def expand(spec):
@@ -81,7 +95,7 @@ def read_result(run_root):
     return None
 
 
-def run_stage(runs, jobs, out, extra, first_domain=FIRST_DOMAIN):
+def run_stage(runs, jobs, out, extra, first_domain):
     """Run every case, at most `jobs` at a time, each on a domain nobody else is using."""
     free = list(range(first_domain, first_domain + jobs))
     waiting = list(runs)
@@ -93,7 +107,7 @@ def run_stage(runs, jobs, out, extra, first_domain=FIRST_DOMAIN):
             attempt = case.get('attempt', 1)
             folder = out / f"{case['name']}-{case['index']}" / f'try{attempt}'
             folder.mkdir(parents=True, exist_ok=True)
-            environment = dict(os.environ, ROS_DOMAIN_ID=str(free[0]), G1_WORKFLOW_LOGS=str(folder))
+            environment = dict(os.environ, ROS_DOMAIN_ID=str(free[0]), G1_WORKFLOW_LOGS=str(folder), G1_LOCAL_SAID='1')
             log = open(folder / 'output.log', 'w')
             command = case['run'].split()
             if command[0] == 'sim':
@@ -163,16 +177,19 @@ def summarise(finished):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('spec', type=Path, help='batch file (YAML)')
-    parser.add_argument('--jobs', type=int, help='simulations at once (default: from the batch file, else 8)')
+    parser.add_argument('--jobs', type=int, help='simulations at once (default: JOBS in local.conf, else from the batch file, else 8)')
     parser.add_argument('--out', type=Path, help='folder for logs and the summary')
     parser.add_argument('--lite', action='store_true', help='run every navigation case in the lightweight simulator')
-    parser.add_argument('--first-domain', type=int, default=FIRST_DOMAIN,
-                        help='first ROS domain to use; give a second batch running at the same time '
-                             'a different range, e.g. 141 (default 101)')
+    parser.add_argument('--first-domain', type=int, default=default_first_domain(),
+                        help='first ROS domain to use (default: the one after your own domain); give a '
+                             'second batch running at the same time a range the first does not use')
     parser.add_argument('--only', help='run only the cases whose name contains this text')
     args = parser.parse_args()
     spec = yaml.safe_load(args.spec.read_text())
-    jobs = args.jobs or spec.get('jobs', 8)
+    jobs = args.jobs or int(os.environ.get('G1_JOBS') or 0) or spec.get('jobs', 8)
+    problem = check_domains(args.first_domain, jobs)
+    if problem:
+        parser.error(problem)
     out = args.out or ROOT / 'sim/generated/batch' / time.strftime('%Y%m%d-%H%M%S')
     out.mkdir(parents=True, exist_ok=True)
     everything = []
@@ -182,7 +199,7 @@ def main():
             runs = [run for run in runs if args.only in run['name']]
         if not runs:
             continue
-        print(f'== {name}: {len(runs)} runs, {jobs} at a time', flush=True)
+        print(f'== {name}: {len(runs)} runs, {jobs} at a time, domains {args.first_domain}-{args.first_domain + jobs - 1}', flush=True)
         extra = ['--lite'] if args.lite and name != 'maps' else []
         finished = run_stage(runs, jobs, out, extra, args.first_domain)
         everything.extend(finished)

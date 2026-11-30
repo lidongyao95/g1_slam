@@ -4,6 +4,10 @@ set -e
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Packages installed with `pip install --user` shadow the ROS system Python.
 export PYTHONNOUSERSITE=1
+# This account's ROS domain and parallel runs, when local.conf exists.
+source "$repo/shared/local.sh"
+# Stopping looks at other processes' environment, which is hidden from inside the overlay below.
+if [[ "${1:-}" == stop ]]; then shift; exec /usr/bin/python3 "$repo/shared/processes.py" --stop "$@"; fi
 # On machines without sudo, extra system packages live in .deps/overlay (see shared/overlay.sh).
 if [[ -d "$repo/.deps/overlay" && -z "${G1_OVERLAY:-}" ]]; then
     exec "$repo/shared/overlay.sh" run "$0" "$@"
@@ -20,6 +24,9 @@ usage() {
   ./g1_slam test                 运行单元测试
   ./g1_slam test sim             运行全部仿真场景测试（并行）
   ./g1_slam batch 批量文件       并行运行一批自己定义的仿真，见 tests/batch.py 开头的说明
+  ./g1_slam stop                 停掉本账号在当前域里残留的仿真进程
+
+几个人共用一台电脑时，每人在 local.conf 里写自己的域号（见 docs/multiuser/README.md）。
 
 真机（在 PC2 上运行）
   ./g1_slam robot check          检查 PC2 环境

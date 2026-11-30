@@ -28,7 +28,7 @@ Relative paths are relative to `$DEVBOX_BASE`. Scripts run by `exec` see `$DEVBO
 ## Capabilities
 
 - 40 CPU cores, one RTX 4090, Ubuntu with ROS 2 Humble.
-- No sudo. Missing system packages live in `.deps/overlay`; `./g1_slam` enters it automatically.
+- Some system packages are not installed system-wide; they live in `.deps/overlay`, which `./g1_slam` enters automatically.
 - Run with `PYTHONNOUSERSITE=1`.
 
 ## Limits

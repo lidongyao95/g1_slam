@@ -135,7 +135,7 @@ def main():
     action.add_argument('--stop', action='store_true', help='Explicitly stop selected processes using INT then TERM')
     parser.add_argument('--scope', choices=('all', 'navigation', 'localization', 'mapping', 'sensors', 'simulation'), default='all')
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument('--domain', type=int, default=os.environ.get('ROS_DOMAIN_ID', '72'))
+    parser.add_argument('--domain', type=int, default=os.environ.get('ROS_DOMAIN_ID', '74'))
     args = parser.parse_args()
     if not 0 <= args.domain <= 232:
         parser.error('ROS domain must be between 0 and 232')

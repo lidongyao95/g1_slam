@@ -11,6 +11,7 @@
 | 第一次用，装环境 | [环境配置](docs/setup.md) |
 | 没有机器人，在仿真里建图和导航 | [纯仿真](docs/simulation.md) |
 | 在真实 G1 上建图和导航 | [真机部署](docs/robot.md) |
+| 几个人共用一台服务器 | [共用一台电脑](docs/multiuser/README.md) |
 
 ## 命令一览
 
@@ -37,6 +38,7 @@
 | `sim/` | MuJoCo 仿真器、行走控制器、虚拟雷达 |
 | `robot/` | 真机上用的建图、定位、导航网页和宇树 SDK 程序 |
 | `tests/` | 单元测试和仿真场景测试 |
+| `docs/multiuser/` | 几个人共用一台电脑时的设置 |
 | `docs/notes/` | 历史调试记录 |
 
 ## 来源

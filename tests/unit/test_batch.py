@@ -12,6 +12,21 @@ GOAL = {'name': 'case', 'run': 'sim nav --scene room --goal far'}
 GOOD = {'goal_status': 4, 'contact': 'none', 'realtime_ratio_low': 0.99, 'min_clearance_m': 0.12}
 
 
+class Domains(unittest.TestCase):
+    def test_batches_start_right_after_the_accounts_own_domain(self):
+        self.assertEqual(batch.default_first_domain({}), 75)
+        self.assertEqual(batch.default_first_domain({'ROS_DOMAIN_ID': '10'}), 11)
+
+    def test_domains_sharing_ports_with_other_programs_are_refused(self):
+        self.assertIsNone(batch.check_domains(75, 10))
+        self.assertIsNone(batch.check_domains(92, 10))
+        self.assertIsNone(batch.check_domains(215, 10))
+        self.assertIsNotNone(batch.check_domains(93, 10))
+        self.assertIsNotNone(batch.check_domains(141, 3))
+        self.assertIsNotNone(batch.check_domains(230, 10))
+        self.assertIsNotNone(batch.check_domains(0, 3))
+
+
 class Judge(unittest.TestCase):
     def test_reached_without_contact_passes(self):
         self.assertEqual(batch.judge(GOAL, GOOD, 0)[0], 'pass')
