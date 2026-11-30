@@ -69,9 +69,7 @@ def generate_launch_description():
              parameters=[{'use_sim_time':use_sim_time}],
              condition=IfCondition(show_rviz)),
         # Positional arguments keep this working on Foxy, which rejects --frame-id.
-        # In simulation sim/nav_tf.py publishes this transform and takes the height error out with it.
         Node(package='tf2_ros',executable='static_transform_publisher',name='odom_to_camera_init',
-             condition=IfCondition(real_robot),
              arguments=['0','0','0','0','0','0','odom','camera_init']),
         Node(package='tf2_ros',executable='static_transform_publisher',name='base_link_to_imu_link',
              arguments=['0','0','0','0','0','0','base_link','imu_link']),

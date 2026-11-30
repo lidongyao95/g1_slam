@@ -44,6 +44,11 @@ controller_server:
 local_costmap:
   local_costmap:
     ros__parameters:
+      # Heights are counted in the map, like the global costmap's. The odometry's own height
+      # wanders by 25 cm on the way through the 15x12 maze; in its frame the floor then rose
+      # above the 15 cm that separates floor from obstacle, and up to 650 cells of open floor
+      # were marked. Localization keeps the height right in the map (3 such cells at most).
+      global_frame: map
       update_frequency: 10.0
       publish_frequency: 10.0
       width: 6

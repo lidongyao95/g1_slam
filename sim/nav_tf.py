@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Expose local FAST-LIO odometry as planar odom -> base_footprint TF, and keep the
-odometry's height error out of everything that measures heights.
-
-FAST-LIO's frame comes out tilted against the true vertical by a few tenths of a degree
-(0.3 degrees measured against the simulator), so its height estimate changes by about a
-centimetre for every two metres walked: 14 cm across the plaza. The costmaps tell floor from
-obstacle by height, so far from the start the floor itself rose above the 15 cm limit and was
-marked as an obstacle all round the robot. The floors here are level and the robot stands at
-one height, so odom -> camera_init takes the estimated height back out: the robot stays at
-one height in odom, and so does the floor under it."""
+"""Expose local FAST-LIO odometry as planar odom -> base_footprint TF."""
 import math
 import rclpy
 from rclpy.node import Node
@@ -47,17 +38,15 @@ class NavTF(Node):
         foot=TransformStamped();foot.header.stamp=stamp;foot.header.frame_id='odom';foot.child_frame_id='base_footprint'
         foot.transform.translation.x=p.x;foot.transform.translation.y=p.y;foot.transform.translation.z=-self.height
         foot.transform.rotation.x,foot.transform.rotation.y,foot.transform.rotation.z,foot.transform.rotation.w=planar
-        level=TransformStamped();level.header.stamp=stamp;level.header.frame_id='odom';level.child_frame_id='camera_init'
-        level.transform.translation.z=-p.z;level.transform.rotation.w=1.
-        self.tf.sendTransform([foot,level])
+        self.tf.sendTransform(foot)
         odom=Odometry();odom.header=foot.header;odom.child_frame_id='base_footprint'
         odom.pose.pose.position.x=p.x;odom.pose.pose.position.y=p.y;odom.pose.pose.position.z=-self.height
         odom.pose.pose.orientation=foot.transform.rotation
         odom.twist.twist.linear.x,odom.twist.twist.linear.y,odom.twist.twist.angular.z=v
         self.pub.publish(odom)
-        # Full pelvis attitude remains visible in the robot model; its height is the standing height.
+        # Full pelvis attitude and vertical motion remain visible in the robot model.
         base=TransformStamped();base.header.stamp=stamp;base.header.frame_id='base_footprint';base.child_frame_id='base_link'
-        base.transform.translation.z=self.height
+        base.transform.translation.z=p.z+self.height
         sy,cy=math.sin(-half),math.cos(-half)
         base.transform.rotation.x=cy*q.x-sy*q.y
         base.transform.rotation.y=cy*q.y+sy*q.x
