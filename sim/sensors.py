@@ -94,9 +94,9 @@ class Sensors(Node):
         self.base = self.model.body('pelvis').id
         # 400 directions round by 50 up and down, 20000 rays a scan, shifted by a random
         # fraction of the ray spacing every scan: about what the MID-360 on the robot gives.
-        # With the old pattern (G1_LIDAR_RAYS=180x28 G1_LIDAR_SHIFT=0: 5040 rays, the same every
-        # scan) the map came out tilted by 0.2 degrees, because the first scans after setting
-        # off had only a sparse map to register against; with this one by 0.02 degrees.
+        # With 5040 rays that were the same every scan the map came out tilted by 0.2 degrees,
+        # because the first scans after setting off had only a sparse map to register against;
+        # with this pattern by 0.02 degrees. The rest of the stack is set up for this density.
         # FAST-LIO keeps one core busy with 20000 points a scan, so while navigating it uses
         # every third (point_filter_num in g1_walking.yaml); mapping uses them all.
         around, upward = map(int, os.environ.get('G1_LIDAR_RAYS', '400x50').split('x'))
