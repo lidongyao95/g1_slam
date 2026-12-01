@@ -110,15 +110,8 @@ ssh unitree@<无线地址>
 `deploy all` 会自己下载子模块源码、在 PC2 上编译 Livox SDK 和全部程序。只有两样东西它装不了，要先在 PC2 上备好：
 
 - **ROS 2 Foxy 和 Nav2**：见[PC2 部署记录](notes/g1_real_robot_slam_pc2_b300_guide.md)。
-- **ARM 版 Open3D 0.14.1**：放在 PC2 的 `~/ldy/g1_slam/.deps/arm-open3d/`（里面有 `open3d141` 和 `runtime` 两个目录）。它是手工安装的，仓库里没有安装脚本，`deploy sync` 不会传它也不会删它。PC2 上换了仓库目录或工作文件夹时，要把它从旧目录拷过来（用拷贝，软链接会被下一次同步删掉）：
-
-  ```bash
-  # 在 PC2 上
-  find ~ -maxdepth 6 -path '*/.deps/arm-open3d'
-  cp -a <找到的旧目录> ~/ldy/g1_slam/.deps/
-  bash ~/ldy/g1_slam/shared/open3d_probe.sh ~/ldy/g1_slam
-  ```
-
-  缺少它时编译会停在 `open3d_loc requested but Open3D CMake config was not found`。
+- **ARM 版 Open3D 0.14.1**：放在 PC2 的 `~/ldy/g1_slam/.deps/arm-open3d/`（里面有 `open3d141` 和 `runtime` 两个目录）。仓库里没有它的安装脚本，`deploy sync` 不会传它也不会删它。
+  - PC2 上换了仓库目录或工作文件夹：不用管，编译时发现本仓库没有，会在主目录下找别的仓库里的 `.deps/arm-open3d` 并拷一份过来。
+  - 这台 PC2 上从来没装过：从另一台装好的 PC2 把整个 `.deps/arm-open3d` 目录拷到这里，再编译。
 
 登录到 PC2 上想重新编译时，在 `~/ldy/g1_slam` 里运行 `./g1_slam setup`，效果和在你的电脑上运行 `./g1_slam robot deploy build` 相同。

@@ -26,6 +26,23 @@ verify_install() {
     echo "动态库检查通过：$binary"
   done
 }
+# The ARM Open3D was installed by hand inside one checkout. A checkout under another name takes a
+# copy of it; a link would be removed by the next sync.
+adopt_open3d() {
+  local config=open3d141/lib/cmake/Open3D/Open3DConfig.cmake candidate found=
+  [[ -f .deps/arm-open3d/$config ]] && return 0
+  while IFS= read -r candidate; do
+    [[ -f "$candidate/$config" ]] && { found=$candidate; break; }
+  done < <(find "$HOME" -maxdepth 6 -type d -path '*/.deps/arm-open3d' -not -path "$repo/*" 2>/dev/null)
+  if [[ -z "$found" ]]; then
+    echo '错误：这台 PC2 上没有 ARM 版 Open3D 0.14.1（在主目录下没找到任何 .deps/arm-open3d）。'
+    echo '从另一台装好的 PC2 把 .deps/arm-open3d 整个目录拷到本仓库的 .deps/ 下，再重新编译；见 docs/setup.md“全新的 PC2”。'
+    return 1
+  fi
+  echo "本仓库还没有 Open3D，从 $found 拷贝一份。"
+  rm -rf .deps/arm-open3d.new
+  mkdir -p .deps && cp -a "$found" .deps/arm-open3d.new && mv .deps/arm-open3d.new .deps/arm-open3d
+}
 if [[ "${1:-}" == --worker ]]; then
   run_dir=$2
   set +e
@@ -36,6 +53,13 @@ if [[ "${1:-}" == --worker ]]; then
     result=$?
   fi
   if ((result == 0)); then
+    adopt_open3d
+    result=$?
+  fi
+  if ((result == 0)); then
+    # Exit code 1 means some libraries Open3D needs are absent; they are downloaded without root.
+    bash shared/open3d_probe.sh --quiet "$repo"
+    if (($? == 1)); then bash shared/open3d_probe.sh --fix "$repo"; fi
     ROS_DISTRO=foxy G1_BUILD_JOBS=2 bash shared/build_ros.sh
     result=$?
   fi
