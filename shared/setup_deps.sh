@@ -67,6 +67,7 @@ cp -f "$livox_driver/package_ROS2.xml" "$livox_driver/package.xml"
 mkdir -p "$livox_driver/launch"
 cp -f "$livox_driver"/launch_ROS2/* "$livox_driver/launch/"
 
+if [[ "$ARCH" == "x86_64" ]]; then
 echo "[2/4] Configure MuJoCo Python environment"
 python_packages_ok() {
     "$VENV/bin/python" - <<'PY'
@@ -104,6 +105,9 @@ if ! python_packages_ok >/dev/null 2>&1; then
     fi
 fi
 python_packages_ok
+else
+    echo "[2/4] Skip MuJoCo Python environment on ${ARCH}: simulation does not run here"
+fi
 
 if [[ "$ARCH" == "x86_64" ]]; then
 echo "[3/4] Configure Open3D C++ library"
