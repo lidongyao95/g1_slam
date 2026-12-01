@@ -352,7 +352,8 @@ class Handler(BaseHTTPRequestHandler):
             self.server.plan_lock.release()
 
     def log_message(self, fmt, *args):
-        if self.command == 'POST':
+        # A connection that closes or times out before sending a request has no command yet.
+        if getattr(self, 'command', None) == 'POST':
             super().log_message(fmt, *args)
 
 
