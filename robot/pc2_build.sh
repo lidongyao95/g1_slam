@@ -35,14 +35,18 @@ adopt_open3d() {
     [[ -f "$candidate/$config" ]] && { found=$candidate; break; }
   done < <(find "$HOME" -maxdepth 6 -type d -path '*/.deps/arm-open3d' -not -path "$repo/*" 2>/dev/null)
   if [[ -z "$found" ]]; then
-    echo '错误：这台 PC2 上没有 ARM 版 Open3D 0.14.1（在主目录下没找到任何 .deps/arm-open3d）。'
-    echo '从另一台装好的 PC2 把 .deps/arm-open3d 整个目录拷到本仓库的 .deps/ 下，再重新编译；见 docs/setup.md“全新的 PC2”。'
+    echo '错误：这台 PC2 上没有 ARM 版 Open3D 0.14.1。'
+    echo '在开发电脑上运行 ./g1_slam robot deploy all，它会把预编译包传过来；见 docs/setup.md“全新的 PC2”。'
     return 1
   fi
   echo "本仓库还没有 Open3D，从 $found 拷贝一份。"
   rm -rf .deps/arm-open3d.new
   mkdir -p .deps && cp -a "$found" .deps/arm-open3d.new && mv .deps/arm-open3d.new .deps/arm-open3d
 }
+if [[ "${1:-}" == --adopt-open3d ]]; then
+  adopt_open3d
+  exit
+fi
 if [[ "${1:-}" == --worker ]]; then
   run_dir=$2
   set +e

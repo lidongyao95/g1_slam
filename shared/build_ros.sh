@@ -85,7 +85,7 @@ if [[ " $G1_BUILD_PACKAGES " == *" open3d_loc "* ]]; then
     if [[ -z "$OPEN3D_DIR" ]]; then
         echo "open3d_loc requested but Open3D CMake config was not found for ${ARCH}." >&2
         if [[ "$ARCH" == aarch64 ]]; then
-            echo "PC2 上的 Open3D 放在 .deps/arm-open3d 里；运行 ./g1_slam setup 会从本机别的仓库目录拷一份过来。" >&2
+            echo "PC2 上的 Open3D 放在 .deps/arm-open3d 里；在开发电脑上运行 ./g1_slam robot deploy all 会把预编译包传过来。" >&2
             echo "详见 docs/setup.md“全新的 PC2”一节。" >&2
         fi
         echo "Set G1_BUILD_PACKAGES='livox_ros_driver2 fast_lio' to build without localization." >&2

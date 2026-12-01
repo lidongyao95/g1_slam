@@ -3,16 +3,17 @@
 set -euo pipefail
 case "${1:-check}" in
   -h|--help)
-    echo "用法：./g1_slam robot deploy [all|check|sync|build]"
+    echo "用法：./g1_slam robot deploy [all|check|sync|build|pack-open3d]"
     echo 'all：  一步完成 sync 和 build。'
     echo 'check：只读检查 PC2 的系统、依赖、正在运行的程序，以及两边代码的差异。'
     echo 'sync： 把本机代码传到 PC2，以本机为准；PC2 上的编译结果和数据不受影响。'
     echo 'build：在 PC2 上编译并检查环境。'
+    echo 'pack-open3d：把 PC2 上能用的 Open3D 打成预编译包并发布，供别的 PC2 自动安装；只需做一次。'
     echo 'PC2 的地址和工作目录在 robot/config/pc2.conf。'
     exit 0 ;;
   all) "$0" sync && exec "$0" build ;;
-  check|sync|build) ;;
-  *) echo '错误：支持 all、check、sync、build；用 --help 查看用法。' >&2; exit 2 ;;
+  check|sync|build|pack-open3d) ;;
+  *) echo '错误：支持 all、check、sync、build、pack-open3d；用 --help 查看用法。' >&2; exit 2 ;;
 esac
 action=${1:-check}
 [[ $# -le 1 ]] || { echo '错误：参数过多。' >&2; exit 2; }
@@ -135,7 +136,69 @@ if [[ "$action" == build ]]; then
   exit 0
 fi
 
+# The prebuilt ARM Open3D: one archive attached to a GitHub release of this repository, kept in a
+# local cache so that it is downloaded once.
+source "$repo/robot/config/open3d.conf"
+bundle="$repo/.deps/cache/$OPEN3D_BUNDLE"
+open3d_config=.deps/arm-open3d/open3d141/lib/cmake/Open3D/Open3DConfig.cmake
+sha256_of() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+github_slug() {
+  local url
+  url=$(git -C "$repo" remote get-url origin 2>/dev/null) || return 1
+  [[ "$url" =~ github\.com[:/]([^/]+/[^/]+)$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]%.git}"
+}
+fetch_bundle() {
+  if [[ -f "$bundle" && "$(sha256_of "$bundle")" == "$OPEN3D_SHA256" ]]; then return 0; fi
+  mkdir -p "$(dirname -- "$bundle")"
+  rm -f "$bundle"
+  echo "下载 Open3D 预编译包 ${OPEN3D_BUNDLE}（只下载一次）"
+  if command -v gh >/dev/null && (cd "$repo" && gh release download "$OPEN3D_RELEASE" -p "$OPEN3D_BUNDLE" -D "$(dirname -- "$bundle")"); then
+    :
+  else
+    local slug
+    slug=$(github_slug) || { echo '错误：看不出本仓库的 GitHub 地址（git remote origin）。' >&2; return 1; }
+    curl -fL --retry 3 -o "$bundle.part" "https://github.com/$slug/releases/download/$OPEN3D_RELEASE/$OPEN3D_BUNDLE" ||
+      { rm -f "$bundle.part"; echo '错误：Open3D 预编译包下载失败；检查网络，私有仓库需要先安装并登录 gh。' >&2; return 1; }
+    mv "$bundle.part" "$bundle"
+  fi
+  [[ "$(sha256_of "$bundle")" == "$OPEN3D_SHA256" ]] ||
+    { echo "错误：下载的 Open3D 预编译包校验值不对，已删除；重新运行一次。" >&2; rm -f "$bundle"; return 1; }
+}
+
+if [[ "$action" == pack-open3d ]]; then
+  echo '第四步：把 PC2 上的 Open3D 打包取回' | tee -a "$log_file"
+  ssh -o ConnectTimeout=6 "$PC2_HOST" "cd ~/'$remote_repo' && bash robot/pc2_build.sh --adopt-open3d" ||
+    { echo '错误：这台 PC2 上没有可打包的 Open3D。' >&2; exit 1; }
+  mkdir -p "$(dirname -- "$bundle")"
+  ssh -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+    "$PC2_HOST" "tar czf - -C ~/'$remote_repo'/.deps arm-open3d" > "$bundle.part"
+  tar tzf "$bundle.part" | grep -x "arm-open3d/${open3d_config#.deps/arm-open3d/}" >/dev/null ||
+    { rm -f "$bundle.part"; echo '错误：取回的包不完整。' >&2; exit 1; }
+  mv "$bundle.part" "$bundle"
+  sum=$(sha256_of "$bundle")
+  sed "s/^OPEN3D_SHA256=.*/OPEN3D_SHA256=$sum/" "$repo/robot/config/open3d.conf" > "$repo/robot/config/open3d.conf.new"
+  mv "$repo/robot/config/open3d.conf.new" "$repo/robot/config/open3d.conf"
+  echo "已打包：${bundle}（$(du -h "$bundle" | cut -f1)），校验值已写入 robot/config/open3d.conf"
+  echo '第五步：发布到本仓库的 GitHub Release'
+  if command -v gh >/dev/null && (cd "$repo" &&
+      { gh release view "$OPEN3D_RELEASE" >/dev/null 2>&1 ||
+        gh release create "$OPEN3D_RELEASE" --title '预编译依赖' --notes 'PC2 用的预编译三方库，由 ./g1_slam robot deploy 自动下载。'; } &&
+      gh release upload "$OPEN3D_RELEASE" "$bundle" --clobber); then
+    echo '已发布。'
+  else
+    echo "没能自动发布（没有安装 gh 或没有登录）。请在 GitHub 网页上新建标签为 ${OPEN3D_RELEASE} 的 Release，把这个文件作为附件上传："
+    echo "  $bundle"
+  fi
+  echo '最后一步：提交校验值，别的电脑才用得上这个包：'
+  echo '  git add robot/config/open3d.conf && git commit -m "Publish the prebuilt ARM Open3D" && git push'
+  exit 0
+fi
+
 excludes=(
+  --exclude='.deps/cache/'
   --exclude='.git/' --exclude='build/' --exclude='install/' --exclude='log/'
   --exclude='.deps/sdk*' --exclude='.deps/root/' --exclude='vendor/'
   --exclude='doc/' --exclude='tmp/' --exclude='.deps/arm-open3d/'
@@ -182,6 +245,22 @@ if [[ "$action" == sync ]]; then
     exit 1
   fi
   echo "源码同步与内容校验完成。日志：$log_file" | tee -a "$log_file"
+  echo '第六步：确认 PC2 上有 Open3D' | tee -a "$log_file"
+  if adopted=$(ssh -o ConnectTimeout=6 "$PC2_HOST" "cd ~/'$remote_repo' && bash robot/pc2_build.sh --adopt-open3d" 2>&1); then
+    echo "${adopted:-PC2 上已有 Open3D。}" | tee -a "$log_file"
+  elif [[ -z "$OPEN3D_SHA256" ]]; then
+    echo '错误：PC2 上没有 Open3D，预编译包也还没有发布过。' >&2
+    echo '在一台装好的 PC2 上运行一次 ./g1_slam robot deploy pack-open3d 发布它。' >&2
+    exit 1
+  else
+    fetch_bundle
+    echo '把 Open3D 预编译包传到 PC2 并解开' | tee -a "$log_file"
+    ssh -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$PC2_HOST" \
+      "set -e; cd ~/'$remote_repo'; mkdir -p .deps; rm -rf .deps/arm-open3d.new; mkdir .deps/arm-open3d.new
+       tar xzf - -C .deps/arm-open3d.new; rm -rf .deps/arm-open3d
+       mv .deps/arm-open3d.new/arm-open3d .deps/arm-open3d; rmdir .deps/arm-open3d.new; test -f $open3d_config" < "$bundle"
+    echo 'Open3D 已装到 PC2。' | tee -a "$log_file"
+  fi
   echo '未重建 install，也未停止或重启现有进程；运行中的程序可能仍使用旧版本。'
   exit 0
 fi
