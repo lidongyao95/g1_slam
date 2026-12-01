@@ -34,6 +34,8 @@ usage() {
   ./g1_slam robot check          检查 PC2 环境
   ./g1_slam robot map 地图名      建图并导出
   ./g1_slam robot nav 地图名      定位并打开导航网页
+  ./g1_slam robot maps           列出已有的地图
+  ./g1_slam robot delete 地图名   删除一张地图的全部数据
   ./g1_slam robot status         查看雷达、里程计和定位状态
   ./g1_slam robot fsm get|set N  查询或切换运控模式
 
@@ -55,7 +57,7 @@ case "${1:-}" in
         shift
         case "${1:-}" in
             check) shift; exec "$repo/shared/self_check.sh" robot "$@" ;;
-            map|scans|clean|export) exec "$repo/robot/mapping.sh" "$@" ;;
+            map|scans|clean|export|maps|delete) exec "$repo/robot/mapping.sh" "$@" ;;
             nav) shift; exec "$repo/robot/nav.sh" "$@" ;;
             status) shift; exec "$repo/robot/localize.sh" status "$@" ;;
             fsm) shift; exec "$repo/robot/sdk/fsm.sh" "$@" ;;

@@ -12,6 +12,11 @@ usage() {
   ./g1_slam robot export 地图名 [--resolution 米] [--voxel 米] [--max-range 米] [--min-points N]
       用已有的点云重新导出地图（想换分辨率或裁剪范围时用）。
       --min-points N：相连的一小团障碍格总共不足 N 个点就当作杂点去掉，默认 3；写 1 全部保留。
+  ./g1_slam robot maps
+      列出已有的地图和各自占用的空间。
+  ./g1_slam robot delete 地图名 [--yes]
+      删除一张地图的全部数据（地图、点云、录包、日志、扫描），删除前会列出并要求确认。
+      --yes：不询问，直接删除。
 
 现场有人走动时，用 DUFOMap 去掉动态点（可选）：
   ./g1_slam robot scans 名称 --lidar-in-body X Y Z [--frames N]
@@ -33,6 +38,15 @@ export_map() {
     check_file "$out/map.ply"
     check_file "$out/map.yaml"
     say "地图已导出：$out"
+}
+
+# Everything one map name owns: the exported map, its point cloud, the bag, the logs and the scans.
+# Map names have no spaces, so the result is used unquoted.
+map_data() {
+    local path
+    for path in "$G1_DATA/maps/$1" "$G1_DATA/maps/$1.pcd" "$G1_DATA/bags/$1" "$G1_DATA/records/$1" "$G1_DATA/scans/$1"; do
+        if [[ -e "$path" || -L "$path" ]]; then printf '%s\n' "$path"; fi
+    done
 }
 
 case "${1:-}" in ''|-h|--help) usage; exit 0 ;; esac
@@ -149,6 +163,46 @@ case "$mode" in
         "$python" "$repo/shared/map/dufomap_clean.py" "$scans" "$out/clean.pcd" 2>&1 | tee "$run_dir/dufo.log" ||
             fail "动态点清理失败，查看 dufo.log"
         export_map "$out/clean.pcd" "$out" --resolution "$resolution" --voxel "$voxel"
+        ;;
+    maps)
+        need_args 0 "$#" "$mode"
+        found=0
+        for dir in "$G1_DATA"/maps/*/; do
+            [[ -d "$dir" ]] || continue
+            name=$(basename -- "$dir")
+            found=1
+            printf '%-24s %6s  %s\n' "$name" "$(du -shc $(map_data "$name") | tail -1 | cut -f1)" \
+                "$([[ -s "$dir/map.yaml" ]] && echo 可导航 || echo 没有导出完成)"
+        done
+        ((found)) || say "还没有地图（$G1_DATA/maps 是空的）"
+        ;;
+    delete)
+        need_args 1 "$#" "$mode"
+        name=$1; shift
+        [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage_error "地图名只能用字母、数字、下划线和连字符"
+        confirmed=0
+        while (($#)); do
+            case "$1" in
+                --yes) confirmed=1; shift ;;
+                *) usage_error "未知参数 $1" ;;
+            esac
+        done
+        # These two folders under records/ hold the logs of every run, not one map's.
+        [[ "$name" != workflows && "$name" != builds ]] || fail "没有名为 $name 的地图"
+        data=$(map_data "$name")
+        [[ -n "$data" ]] || fail "没有名为 $name 的地图；用 ./g1_slam robot maps 查看已有的地图"
+        if pgrep -af "robot/(nav|localize|record)\.sh .*\b$name\b" >/dev/null; then
+            fail "地图 $name 正在使用；先结束正在运行的建图或导航"
+        fi
+        say "将删除地图 $name 的全部数据："
+        du -sh $data >&2
+        if ((!confirmed)); then
+            [[ -t 0 ]] || usage_error "不在终端里运行时要加 --yes"
+            read -r -p '删除后无法恢复。输入 y 确认：' answer
+            [[ "$answer" == y || "$answer" == Y ]] || { say "没有删除"; exit 0; }
+        fi
+        rm -rf -- $data
+        say "已删除地图 $name"
         ;;
     *) usage_error "未知命令 $mode" ;;
 esac
