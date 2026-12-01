@@ -8,6 +8,10 @@ case "${1:-}" in
 esac
 jobs=${G1_BUILD_JOBS:-$(nproc)}
 G1_BUILD_JOBS=$jobs "$repo/shared/setup_deps.sh"
+if [[ $(uname -m) == aarch64 ]]; then
+    echo '本机是机器人电脑：依赖已就绪，不编译仿真部分。下一步在 Mac 上运行 ./g1_slam robot deploy build'
+    exit 0
+fi
 /usr/bin/python3 "$repo/sim/build_controller.py"
 G1_BUILD_JOBS=$jobs "$repo/shared/build_ros.sh"
 "$repo/shared/self_check.sh" sim
