@@ -14,21 +14,18 @@ STATE_SERVICE = '/g1/planning_obstacles/get_state'
 SET_SERVICE = '/g1/planning_obstacles/set_enabled'
 THRESHOLD_SERVICE = '/g1/planning_obstacles/set_thresholds'
 CLEARING_TOPIC = '/g1/planning_obstacles/clearing_cloud'
-DEFAULT_THRESHOLDS = dict(neighbor_radius=0.15, min_points=1, inflation_radius=0.5)
+# The one setting the web page can change. 0.3 m is just beyond the robot's own half width, so
+# no passage the robot fits through is avoided; a larger value keeps paths further from obstacles.
+DEFAULT_THRESHOLDS = dict(inflation_radius=0.3)
 
 
 def validate_thresholds(values):
     if not isinstance(values, dict) or set(values) != set(DEFAULT_THRESHOLDS):
-        raise ValueError('阈值需要 neighbor_radius、min_points、inflation_radius 三项')
-    limits = dict(neighbor_radius=(0.03, 0.5), inflation_radius=(0.0, 1.5))
-    for name, (low, high) in limits.items():
-        value = values[name]
-        if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
-            raise ValueError(f'{name} 需要 {low}–{high} 米的有限数值')
-    if type(values['min_points']) is not int or not 1 <= values['min_points'] <= 50:
-        raise ValueError('min_points 需要 1–50 的整数')
-    return dict(neighbor_radius=float(values['neighbor_radius']), min_points=values['min_points'],
-                inflation_radius=float(values['inflation_radius']))
+        raise ValueError('设置只接受 inflation_radius 一项')
+    value = values['inflation_radius']
+    if type(value) not in (int, float) or not math.isfinite(value) or not 0.0 <= value <= 1.5:
+        raise ValueError('inflation_radius 需要 0–1.5 米的有限数值')
+    return dict(inflation_radius=float(value))
 
 
 class ObstacleGate:
@@ -45,7 +42,6 @@ class ObstacleGate:
         self.flushing = False
         self.input_error = None
         self.recovery_error = None
-        self.cloud_stats = None
         self.timeout = timeout
         self.condition = threading.Condition(threading.RLock())
         self.enabled = True
@@ -97,7 +93,7 @@ class ObstacleGate:
             return {'available': available, 'enabled': self.enabled if available and not self.busy else None,
                     'busy': self.busy, 'message': message,
                     'revision': self.revision, 'session': self.session,
-                    'thresholds': dict(self.thresholds), 'cloud': self.cloud_stats}
+                    'thresholds': dict(self.thresholds)}
 
     def set_enabled(self, enabled):
         if type(enabled) is not bool:
@@ -162,7 +158,7 @@ class ObstacleGate:
             self.validate()
             with self.condition:
                 if time.monotonic() - self.last_input > 2.5:
-                    raise RuntimeError('实时点云未就绪，未修改阈值')
+                    raise RuntimeError('实时点云未就绪，未修改设置')
                 self.revision += 1
                 changed = True
                 self.flushing = True
@@ -178,7 +174,7 @@ class ObstacleGate:
                 self.flushing = False
                 before = self.received
                 if not self.condition.wait_for(lambda: self.received >= before + 2, self.timeout):
-                    raise TimeoutError('等待新阈值下的点云超时')
+                    raise TimeoutError('等待新设置下的点云超时')
             self.updated()
             self.validate()
             with self.condition:
@@ -293,21 +289,18 @@ class RosPlanningObstacles(ObstacleGate):
             except TransformException:
                 raise RuntimeError('等待当前点云时间戳的定位 TF') from exc
         t, q = tf.transform.translation, tf.transform.rotation
-        marked, rays, stats = filter_cloud(cloud, self.thresholds,
-            ([t.x, t.y, t.z], [q.x, q.y, q.z, q.w]), low, high, distance)
+        marked, rays = filter_cloud(cloud, ([t.x, t.y, t.z], [q.x, q.y, q.z, q.w]), low, high, distance)
         self.publisher.publish(marked)
         self.clearing_publisher.publish(rays)
-        self.cloud_stats = stats
 
     def configure_state(self, request, response):
         from rcl_interfaces.msg import ParameterType
         try:
             values = {}
             for parameter in request.parameters:
-                kind = ParameterType.PARAMETER_INTEGER if parameter.name == 'min_points' else ParameterType.PARAMETER_DOUBLE
-                if parameter.name in values or parameter.value.type != kind:
-                    raise ValueError('阈值参数重复或类型错误')
-                values[parameter.name] = parameter.value.integer_value if kind == ParameterType.PARAMETER_INTEGER else parameter.value.double_value
+                if parameter.name in values or parameter.value.type != ParameterType.PARAMETER_DOUBLE:
+                    raise ValueError('设置参数重复或类型错误')
+                values[parameter.name] = parameter.value.double_value
             self.configure(values)
             response.result.successful = True
         except (ValueError, RuntimeError, TimeoutError) as exc:

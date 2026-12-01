@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic point-cloud and threshold transaction tests (NumPy/SciPy, no ROS)."""
+"""Synthetic point-cloud and setting transaction tests (NumPy, no ROS)."""
 from concurrent.futures import Future
 from pathlib import Path
 import sys
@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared/nav'))
-from obstacle_cloud import consensus_mask, filter_cloud, records_and_xyz
+from obstacle_cloud import filter_cloud, records_and_xyz
 from planning_obstacles import DEFAULT_THRESHOLDS, ObstacleGate, validate_thresholds
 from planning_inflation import PlanningInflation
 
@@ -34,45 +34,26 @@ def cloud(points, *, big=False, double=False, rows=1, padding=0):
 
 
 class CloudTests(unittest.TestCase):
-    def filtered(self, points, radius=.1, minimum=3, **layout):
+    def filtered(self, points, **layout):
         message = cloud(points, **layout)
-        return message, filter_cloud(message, dict(neighbor_radius=radius,min_points=minimum),
-                                     ([0,0,0],[0,0,0,1]), .15, 1.8, 8.)
+        return message, filter_cloud(message, ([0,0,0],[0,0,0,1]), .15, 1.8, 8.)
 
-    def test_consensus_rejects_single_noise_and_radius_changes_result(self):
-        points = [[1,0,.5],[1.04,0,.5],[1.08,0,.5],[2,0,.5]]
-        _, (marked,rays,stats) = self.filtered(points)
-        self.assertEqual(marked.width,3)
-        self.assertEqual(rays.width,4)
-        self.assertEqual(stats,dict(input_points=4,candidate_points=4,obstacle_points=3))
-        _, (marked,_,_) = self.filtered(points,radius=.03)
-        self.assertEqual(marked.width,0)
+    def test_every_point_in_the_height_band_and_range_marks_an_obstacle(self):
+        points=[[1,0,.16],[1,0,.14],[2,0,.5],[7.99,0,.2],[8.01,0,.2]]
+        _, (marked,rays) = self.filtered(points)
+        self.assertEqual(records_and_xyz(marked)[1][:,0].round(2).tolist(),[1.,2.,7.99])
+        self.assertEqual(rays.width,5)
 
-    def test_minimum_counts_self_and_threshold_one_preserves_candidates(self):
-        points=[[1,0,.5],[2,0,.5]]
-        _, (marked,_,_) = self.filtered(points,minimum=1)
-        self.assertEqual(marked.width,2)
-        _, (marked,_,_) = self.filtered(points,minimum=2)
-        self.assertEqual(marked.width,0)
-
-    def test_ground_and_out_of_range_points_cannot_vote_for_obstacles(self):
-        points=[[1,0,.16],[1,0,.14],[1,0,.13],[7.99,0,.2],[8.01,0,.2],[8.02,0,.2]]
-        _, (marked,rays,stats) = self.filtered(points)
-        self.assertEqual(marked.width,0)
-        self.assertEqual(stats['candidate_points'],2)
-        self.assertEqual(rays.width,6)
-
-    def test_height_uses_map_transform_before_consensus(self):
-        message=cloud([[1,0,-.8],[1.01,0,-.8]])
-        marked,_,_=filter_cloud(message,dict(neighbor_radius=.1,min_points=2),
-                               ([0,0,1.3],[0,0,0,1]),.15,1.8,8.)
-        self.assertEqual(marked.width,2)
+    def test_height_is_taken_in_the_map_frame(self):
+        message=cloud([[1,0,-.8],[1.01,0,-1.2]])
+        marked,_=filter_cloud(message,([0,0,1.3],[0,0,0,1]),.15,1.8,8.)
+        self.assertEqual(marked.width,1)
         self.assertLess(records_and_xyz(marked)[1][0,2],0)
 
     def test_big_endian_padded_rows_preserve_complete_original_records(self):
         for double in (False,True):
-            original,(marked,rays,_) = self.filtered([[1,0,.5],[1.02,0,.5],[2,0,.5],[3,0,.5]],
-                minimum=2,big=True,double=double,rows=2,padding=11)
+            original,(marked,rays) = self.filtered([[1,0,.5],[1.02,0,.5],[2,0,0],[3,0,0]],
+                big=True,double=double,rows=2,padding=11)
             records,_=records_and_xyz(original)
             self.assertEqual(marked.data,records[:2].tobytes())
             self.assertEqual(rays.data,records.tobytes())
@@ -80,19 +61,8 @@ class CloudTests(unittest.TestCase):
             self.assertEqual((original.width,original.height),(2,2))
 
     def test_nonfinite_values_are_removed_from_marking_and_clearing(self):
-        _, (marked,rays,stats) = self.filtered([[1,0,.5],[float('nan'),0,.5],[float('inf'),0,.5]],minimum=1)
+        _, (marked,rays) = self.filtered([[1,0,.5],[float('nan'),0,.5],[float('inf'),0,.5]])
         self.assertEqual((marked.width,rays.width),(1,1))
-        self.assertEqual(stats['input_points'],3)
-
-    def test_consensus_is_three_dimensional_and_not_cluster_connectivity(self):
-        points=np.array([[0,0,0],[0,0,.09],[0,0,.18],[0,0,.27]])
-        self.assertEqual(consensus_mask(points,.1,3).tolist(),[False,True,True,False])
-        self.assertEqual(consensus_mask(points,.1,4).sum(),0)
-
-    def test_kd_result_matches_brute_force_distances(self):
-        points=np.random.default_rng(19).uniform(0,1,(150,3))
-        counts=(np.linalg.norm(points[:,None,:]-points[None,:,:],axis=2)<=.25).sum(axis=1)
-        np.testing.assert_array_equal(consensus_mask(points,.25,8),counts>=8)
 
     def test_ros_publisher_uses_cloud_stamp_and_separates_marks_from_rays(self):
         from planning_obstacles import RosPlanningObstacles
@@ -101,7 +71,6 @@ class CloudTests(unittest.TestCase):
         tf_module.TransformException=RuntimeError
         published,rays,calls=[],[],[]
         gate=RosPlanningObstacles.__new__(RosPlanningObstacles)
-        gate.thresholds=dict(DEFAULT_THRESHOLDS,min_points=3,neighbor_radius=.1)
         gate.geometry=('map',.15,1.8,8.)
         gate.publisher=NS(publish=published.append)
         gate.clearing_publisher=NS(publish=rays.append)
@@ -109,7 +78,7 @@ class CloudTests(unittest.TestCase):
             calls.append(args)
             return NS(transform=NS(translation=NS(x=0,y=0,z=0),rotation=NS(x=0,y=0,z=0,w=1)))
         gate.tf_buffer=NS(lookup_transform=lookup)
-        original=cloud([[1,0,.5],[1.04,0,.5],[1.08,0,.5],[2,0,.5]])
+        original=cloud([[1,0,.5],[1.04,0,.5],[1.08,0,.5],[2,0,0]])
         before=original.data
         with patch.dict(sys.modules,{'rclpy.time':clock,'tf2_ros':tf_module}):
             gate._publish(original)
@@ -153,7 +122,7 @@ class TransactionTests(unittest.TestCase):
         self.worker.join(1)
 
     def test_threshold_transaction_flushes_cache_and_waits_for_new_costmap(self):
-        values=dict(neighbor_radius=.2,min_points=4,inflation_radius=.8)
+        values=dict(inflation_radius=.8)
         state=self.gate.configure(values)
         self.assertEqual(state['thresholds'],values)
         self.assertFalse(state['busy'])
@@ -165,9 +134,9 @@ class TransactionTests(unittest.TestCase):
     def test_clear_failure_restores_all_settings_and_rebuilds_old_observations(self):
         self.fail_clear=True
         with self.assertRaisesRegex(RuntimeError,'clear failed'):
-            self.gate.configure(dict(neighbor_radius=.2,min_points=4,inflation_radius=.8))
+            self.gate.configure(dict(inflation_radius=.8))
         self.assertEqual(self.gate.thresholds,DEFAULT_THRESHOLDS)
-        self.assertEqual([e for e in self.events if e[0]=='inflate'],[('inflate',.8),('inflate',.5)])
+        self.assertEqual([e for e in self.events if e[0]=='inflate'],[('inflate',.8),('inflate',.3)])
         self.assertEqual(len([e for e in self.events if e[0]=='clear']),2)
         self.assertEqual(self.events[-1],('updated',True))
         self.assertIsNone(self.gate.state()['enabled'])
@@ -176,7 +145,7 @@ class TransactionTests(unittest.TestCase):
     def test_unconfirmed_rollback_cannot_reappear_as_healthy_on_poll(self):
         self.gate.clear=lambda:(_ for _ in ()).throw(RuntimeError('clear offline'))
         with self.assertRaises(RuntimeError):
-            self.gate.configure(dict(DEFAULT_THRESHOLDS,min_points=4))
+            self.gate.configure(dict(inflation_radius=.8))
         self.gate.refresh()
         self.assertFalse(self.gate.state()['available'])
         self.assertIn('重启 Nav2',self.gate.state()['message'])
@@ -184,22 +153,17 @@ class TransactionTests(unittest.TestCase):
     def test_concurrent_settings_are_serialized(self):
         self.gate.busy=True
         with self.assertRaises(RuntimeError):
-            self.gate.configure(dict(DEFAULT_THRESHOLDS,min_points=4))
+            self.gate.configure(dict(inflation_radius=.8))
         with self.assertRaises(RuntimeError):self.gate.set_enabled(False)
         self.gate.busy=False
-
-    def test_filter_change_does_not_reload_inflation(self):
-        self.gate.configure(dict(DEFAULT_THRESHOLDS,min_points=4))
-        self.assertFalse(any(e[0]=='inflate' for e in self.events))
 
     def test_noop_does_not_invalidate_paths(self):
         self.assertFalse(self.gate.configure(DEFAULT_THRESHOLDS)['busy'])
         self.assertEqual(self.gate.revision,0)
 
     def test_invalid_settings_never_mutate_or_clear(self):
-        for value in (dict(DEFAULT_THRESHOLDS,min_points=True),dict(DEFAULT_THRESHOLDS,min_points=2.5),
-            dict(DEFAULT_THRESHOLDS,neighbor_radius=float('nan')),dict(DEFAULT_THRESHOLDS,inflation_radius=2),
-            dict(DEFAULT_THRESHOLDS,min_points=0),{'min_points':4},dict(DEFAULT_THRESHOLDS,extra=1)):
+        for value in (dict(inflation_radius=True),dict(inflation_radius=float('nan')),dict(inflation_radius=2),
+            dict(inflation_radius=-.1),{},dict(DEFAULT_THRESHOLDS,min_points=4)):
             with self.assertRaises(ValueError):self.gate.configure(value)
         self.assertEqual(self.gate.thresholds,DEFAULT_THRESHOLDS)
         self.assertFalse(any(e[0]=='clear' for e in self.events))

@@ -42,7 +42,7 @@ class PlanningObstacleClient:
     @staticmethod
     def unknown(message):
         return {'available': False, 'enabled': None, 'busy': False,
-                'revision': -1, 'session': '', 'message': message, 'thresholds': None, 'cloud': None}
+                'revision': -1, 'session': '', 'message': message, 'thresholds': None}
 
     def state(self):
         with self.lock:
@@ -116,19 +116,16 @@ class PlanningObstacleClient:
             self.version += 1
         try:
             if not self.threshold_setting.service_is_ready():
-                raise RuntimeError('规划障碍阈值服务未就绪，请更新 Nav2 会话')
+                raise RuntimeError('规划障碍设置服务未就绪')
             request = SetParametersAtomically.Request()
-            request.parameters = [Parameter(name=name, value=(
-                ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=value)
-                if name == 'min_points' else
-                ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=value)))
-                for name, value in values.items()]
+            request.parameters = [Parameter(name=name, value=ParameterValue(
+                type=ParameterType.PARAMETER_DOUBLE, double_value=value)) for name, value in values.items()]
             response = wait_all([self.threshold_setting.call_async(request)], seconds=75.0)[0]
             if not response.result.successful:
-                raise RuntimeError(response.result.reason or '阈值更新失败')
+                raise RuntimeError(response.result.reason or '设置更新失败')
             state = decode_state(response.result.reason)
             if not state['available'] or state['busy'] or state['thresholds'] != values:
-                raise RuntimeError('阈值读回尚未确认')
+                raise RuntimeError('设置读回尚未确认')
             with self.lock:
                 self.cached, self.last_read = state, time.monotonic()
         except (ValueError, RuntimeError, TimeoutError) as exc:

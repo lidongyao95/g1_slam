@@ -149,11 +149,12 @@ local_costmap:
       - inflation_layer
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        # Half the narrowest passage the robot should take, here one metre. A passage narrower
-        # than twice this radius costs extra everywhere, its centre included, and the planner
-        # goes round it when it can: with 0.6 the real robot avoided every gap under 1.2 m.
+        # Just beyond the robot's half width (0.28 m). A passage narrower than twice this radius
+        # costs extra everywhere, its centre included, and the planner goes round it when it can:
+        # with 0.6 the real robot avoided every gap under 1.2 m. A larger radius keeps paths
+        # further from obstacles; the web page changes it for the global costmap.
         cost_scaling_factor: 4.0
-        inflation_radius: 0.5
+        inflation_radius: 0.3
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
@@ -217,11 +218,12 @@ global_costmap:
         map_subscribe_transient_local: true
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        # Half the narrowest passage the robot should take, here one metre. A passage narrower
-        # than twice this radius costs extra everywhere, its centre included, and the planner
-        # goes round it when it can: with 0.6 the real robot avoided every gap under 1.2 m.
+        # Just beyond the robot's half width (0.28 m). A passage narrower than twice this radius
+        # costs extra everywhere, its centre included, and the planner goes round it when it can:
+        # with 0.6 the real robot avoided every gap under 1.2 m. A larger radius keeps paths
+        # further from obstacles; the web page changes it for the global costmap.
         cost_scaling_factor: 4.0
-        inflation_radius: 0.5
+        inflation_radius: 0.3
       always_send_full_costmap: true
       footprint: '[[0.34, 0.28], [0.34, -0.28], [-0.34, -0.28], [-0.34, 0.28]]'
       transform_tolerance: 0.3

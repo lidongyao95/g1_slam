@@ -180,7 +180,7 @@ class RosAccessTests(unittest.TestCase):
                   (4, 'string_value', 'nav2_costmap_2d::ObstacleLayer'),
                   (4, 'string_value', 'nav2_costmap_2d::InflationLayer'),
                   (4, 'string_value', 'map'), (4, 'string_value', 'body'),
-                  (3, 'double_value', .5), (3, 'double_value', .15), (3, 'double_value', 1.8),
+                  (3, 'double_value', .3), (3, 'double_value', .15), (3, 'double_value', 1.8),
                   (3, 'double_value', 8.), (3, 'double_value', 8.),
                   (1, 'bool_value', True), (1, 'bool_value', False),
                   (4, 'string_value', CLEARING_TOPIC), (1, 'bool_value', False),
@@ -305,7 +305,7 @@ class WebClientTests(unittest.TestCase):
         self.client_type = PlanningObstacleClient
         self.backend = {'available': True, 'enabled': False, 'busy': False,
                         'revision': 7, 'session': 'existing-nav2-session', 'message': '',
-                        'thresholds': dict(DEFAULT_THRESHOLDS), 'cloud': None}
+                        'thresholds': dict(DEFAULT_THRESHOLDS)}
         self.set_calls = []
         self.threshold_calls = []
         services = ModuleType('std_srvs.srv')
@@ -330,7 +330,7 @@ class WebClientTests(unittest.TestCase):
                     self.backend['revision'] += 1
                 result = Future()
                 if name.endswith('/set_thresholds'):
-                    values = {p.name: p.value.integer_value if p.name == 'min_points' else p.value.double_value for p in request.parameters}
+                    values = {p.name: p.value.double_value for p in request.parameters}
                     self.threshold_calls.append(values)
                     self.backend['thresholds'] = values
                     self.backend['revision'] += 1
@@ -361,7 +361,7 @@ class WebClientTests(unittest.TestCase):
         self.assertEqual(self.set_calls, [])
 
     def test_thresholds_use_atomic_service_and_survive_new_web_client(self):
-        values = dict(DEFAULT_THRESHOLDS, min_points=4, neighbor_radius=.2)
+        values = dict(inflation_radius=.45)
         first = self.client_type(self.node)
         self.assertEqual(first.configure(values)['thresholds'], values)
         second = self.client_type(self.node)
@@ -371,7 +371,7 @@ class WebClientTests(unittest.TestCase):
     def test_invalid_threshold_request_never_reaches_ros(self):
         client = self.client_type(self.node)
         with self.assertRaises(ValueError):
-            client.configure(dict(DEFAULT_THRESHOLDS, min_points='3'))
+            client.configure(dict(inflation_radius='0.4'))
         self.assertEqual(self.threshold_calls, [])
 
     def test_late_read_cannot_restore_old_cached_state(self):

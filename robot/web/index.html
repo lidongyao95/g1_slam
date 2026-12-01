@@ -4,500 +4,584 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>PC2 · G1 实机导航</title>
+<title>G1 导航</title>
 <style>
+:root {
+  --bg: #f4f5f7; --panel: #fff; --line: #e2e5e9; --text: #1b1f24; --muted: #68717d;
+  --accent: #2563eb; --accent-text: #fff; --danger: #d92d20; --ok: #17a34a; --warn: #b45309;
+  --canvas: #e8eaee; --control: #fff; --shadow: 0 1px 3px rgba(16,24,40,.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101214; --panel: #181b1f; --line: #2a2e34; --text: #e7e9ec; --muted: #969eaa;
+    --accent: #5b8dff; --accent-text: #0b1020; --danger: #f0554a; --ok: #3ccb72; --warn: #f0a94a;
+    --canvas: #0b0c0e; --control: #22262b; --shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+}
 * { box-sizing: border-box }
-body { margin: 0; background: #111922; color: #eff5fa; font: 15px system-ui,sans-serif }
-header, main { max-width: 1200px; margin: auto; padding: 20px }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-h1 { font-size: 24px; margin: 0 }
-.badge { background: #1d353c; color: #89f3dc; padding: 8px 14px; border-radius: 20px }
-main { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 18px; padding-top: 0; align-items: start }
-section, aside { background: #192530; border: 1px solid #344452; border-radius: 12px; padding: 16px }
-canvas { display: block; width: 100%; height: clamp(320px,68vh,760px); background: #0e151d; border-radius: 6px; cursor: crosshair; touch-action: none }
-h2 { font-size: 16px; margin-top: 0 }
-p { line-height: 1.6; color: #c0d0dc }
-output { display: block; min-height: 48px; margin-top: 12px; color: #a7e7ff; overflow-wrap: anywhere }
-button { width: 100%; margin-top: 10px; border: 0; border-radius: 6px; min-height: 56px; padding: 14px 16px; font-size: 17px; background: #91eadb; color: #092723; font-weight: bold; cursor: pointer }
-#navigate { min-height: 68px; font-size: 21px }
-#cancel { background: #ff9a8b; color: #41120b }
-button:disabled { opacity: .45; cursor: default }
-.secondary { background: #344858; color: white }
-.legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px }
-.control-group { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #344452 }
-.control-group p { margin: 10px 0 0; font-size: 13px }
-.threshold-panel { grid-column: 1; grid-row: 2 }
-.threshold-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px }
-.threshold-panel p { margin: 8px 0 0; font-size: 13px }
-aside { grid-column: 2; grid-row: 1 / span 2 }
-.threshold-row { display: block; margin: 14px 0 4px; font-weight: 600 }
-.threshold-value { float: right; color: #a7e7ff; font-variant-numeric: tabular-nums }
-input[type="range"] { width: 100%; margin: 6px 0; accent-color: #89dfce; cursor: pointer }
-input[type="range"]:disabled { opacity: .4; cursor: default }
-.switch { display: flex; align-items: center; gap: 10px; font-weight: 600 }
-.switch input { appearance: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 20px; background: #53616f; cursor: pointer; flex: 0 0 auto }
-.switch input::after { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: #fff }
-.switch input:checked { background: #238d77 }
-.switch input:checked::after { left: 21px }
-.switch input:disabled { opacity: .45; cursor: default }
-.switch input:focus-visible { outline: 2px solid #a7e7ff; outline-offset: 3px }
-#planningObstaclesStatus[data-enabled="false"] { color: #ffbe69 }
-@media(max-width: 720px) {
-  main { display: flex; flex-direction: column }
-  main > section, aside { width: 100% }
-  .threshold-panel { order: 3 }
-  .threshold-grid { grid-template-columns: 1fr; gap: 8px }
+html, body { height: 100% }
+body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif }
+button, input { font: inherit; color: inherit }
+header { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; flex: none;
+  background: var(--panel); border-bottom: 1px solid var(--line) }
+h1 { margin: 0; font-size: 15px; font-weight: 600 }
+#mode { padding: 2px 10px; border-radius: 99px; background: var(--bg); color: var(--muted); font-size: 12px }
+#mode[data-active="true"] { background: var(--accent); color: var(--accent-text) }
+#health { display: flex; gap: 14px; margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap }
+#health span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px;
+  border-radius: 50%; background: var(--line); vertical-align: 1px }
+#health span[data-ok="true"]::before { background: var(--ok) }
+#health span[data-ok="false"]::before { background: var(--warn) }
+main { flex: 1; display: flex; min-height: 0 }
+#stage { position: relative; flex: 1; min-width: 0; background: var(--canvas) }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none }
+canvas.panning { cursor: grabbing }
+.overlay { position: absolute; display: flex; gap: 6px }
+#layers { top: 12px; left: 12px }
+#zoom { right: 12px; bottom: 12px; flex-direction: column }
+#scale { left: 12px; bottom: 12px; flex-direction: column; gap: 2px; color: var(--muted); font-size: 11px; pointer-events: none }
+#scale i { display: block; height: 5px; border: 1.5px solid var(--muted); border-top: 0 }
+.chip, #zoom button { border: 1px solid var(--line); background: var(--control); box-shadow: var(--shadow); cursor: pointer }
+.chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 12px; color: var(--muted) }
+.chip::before { content: ''; width: 9px; height: 9px; border-radius: 2px; background: var(--line) }
+.chip[aria-pressed="true"] { color: var(--text) }
+.chip[aria-pressed="true"]::before { background: var(--swatch) }
+#zoom button { width: 34px; height: 34px; padding: 0; border-radius: 8px; font-size: 18px; line-height: 1 }
+aside { display: flex; flex-direction: column; gap: 10px; width: 280px; flex: none; padding: 16px;
+  background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto }
+#goal { display: flex; align-items: center; justify-content: space-between; min-height: 30px; font-variant-numeric: tabular-nums }
+#goal[data-empty="true"] { color: var(--muted) }
+#clear { border: 0; background: none; padding: 4px 6px; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1 }
+#clear:hover { color: var(--text) }
+.action { width: 100%; height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--control);
+  font-size: 15px; font-weight: 600; cursor: pointer }
+.action:disabled { opacity: .4; cursor: default }
+#go { height: 52px; border-color: var(--accent); background: var(--accent); color: var(--accent-text) }
+#stop { border-color: var(--danger); color: var(--danger) }
+#stop[data-active="true"] { background: var(--danger); color: #fff }
+#message { min-height: 42px; margin: 2px 0; color: var(--muted); overflow-wrap: anywhere }
+#message[data-kind="warn"] { color: var(--warn) }
+#message[data-kind="error"] { color: var(--danger) }
+details { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line) }
+summary { color: var(--muted); cursor: pointer; user-select: none }
+.setting { display: flex; align-items: center; justify-content: space-between; margin-top: 14px }
+.setting output { color: var(--muted); font-variant-numeric: tabular-nums }
+input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--accent) }
+input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent) }
+.hint { margin: 6px 0 0; color: var(--muted); font-size: 12px }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+[hidden] { display: none !important }
+@media (max-width: 720px) {
+  main { flex-direction: column }
+  aside { width: auto; border-left: 0; border-top: 1px solid var(--line); flex: none; max-height: 50% }
+  #health { gap: 8px }
 }
 </style>
 </head>
 <body>
-<header><h1>PC2 · G1 实机导航</h1><span id="mode" class="badge">连接中</span></header>
+<header>
+  <h1>G1 导航</h1>
+  <span id="mode">连接中</span>
+  <div id="health">
+    <span id="hLink">连接</span><span id="hPose">定位</span><span id="hPlanner">规划</span><span id="hLidar">雷达</span>
+  </div>
+</header>
 <main>
-<section>
-<canvas id="map" aria-label="占据栅格地图"></canvas>
-<div class="legend"><span style="color:#5cd7ff">▲ 机器人</span><span style="color:#ffbe69">▲ 目标</span><span style="color:#40e6ae">━ 规划路径</span><span style="color:#b97aff">● 实时雷达障碍点</span><span>浅色空闲 · 深色障碍 · 灰色未知</span></div>
-</section>
-<section class="threshold-panel">
-<h2>障碍判定阈值</h2>
-<div class="threshold-grid">
-<div>
-<label class="threshold-row" for="neighborRadius">点群判定半径 <span id="neighborRadiusValue" class="threshold-value">—</span></label>
-<input id="neighborRadius" type="range" min="0.03" max="0.50" step="0.01" value="0.15" disabled aria-describedby="neighborHelp">
-<p id="neighborHelp">同一帧内，统计每个点周围球形邻域中的支持点。</p>
-</div>
-<div>
-<label class="threshold-row" for="minPoints">最少支持点数 <span id="minPointsValue" class="threshold-value">—</span></label>
-<input id="minPoints" type="range" min="1" max="50" step="1" value="1" disabled aria-describedby="pointsHelp">
-<p id="pointsHelp">包含该点本身。达到点数才标记障碍；1 表示保留全部有效候选点。</p>
-</div>
-<div>
-<label class="threshold-row" for="inflationRadius">障碍膨胀距离 <span id="inflationRadiusValue" class="threshold-value">—</span></label>
-<input id="inflationRadius" type="range" min="0" max="1.50" step="0.01" value="0.50" disabled aria-describedby="inflationHelp">
-<p id="inflationHelp">障碍周围这个距离以内的地方，路径会尽量避开。两块挡板的间隔小于它的两倍时，路径会绕开这个口子；想让机器人从更窄的口子过，就调小。间隔不到约 0.9 米的口子机器人过不去，调小也不会走。</p>
-</div>
-</div>
-<p id="thresholdStatus" aria-live="polite">等待后端阈值。拖动预览，松手后应用。</p>
-</section>
-<aside>
-<p id="connection">正在连接 PC2…</p>
-<div class="control-group">
-<h2>规划实时障碍</h2>
-<label class="switch"><input id="planningObstacles" type="checkbox" role="switch" aria-describedby="planningObstaclesStatus" disabled> 规划考虑实时障碍</label>
-<p id="planningObstaclesStatus" aria-live="polite">正在读取避障状态…</p>
-<p>开启后考虑实时雷达障碍；关闭后仅使用已有地图中的障碍。切换后请重新规划。</p>
-</div>
-<div class="control-group">
-<h2>地图显示</h2>
-<label><input id="costmap" type="checkbox" checked> 显示全局代价地图</label>
-<p id="costStatus">等待代价地图</p>
-<label><input id="obstacles" type="checkbox" checked> 显示实时雷达障碍点</label>
-<p id="obstacleStatus">等待实时雷达点云</p>
-</div>
-<h2>目标与导航</h2>
-<p>在地图上点选目标。按住并拖动可设定朝向。</p>
-<p id="coordinates">目标尚未选择</p>
-<button id="plan" class="secondary" disabled>规划路径</button>
-<button id="navigate" disabled>开始实机导航</button>
-<button id="cancel" disabled>取消并停车</button>
-<p id="navigationStatus" aria-live="polite">正在读取导航状态…</p>
-<button id="reset" class="secondary" disabled>清除目标与路径</button>
-<output id="result" aria-live="polite"></output>
-</aside>
+  <div id="stage">
+    <canvas id="map" aria-label="地图"></canvas>
+    <div id="layers" class="overlay">
+      <button id="showCosts" class="chip" style="--swatch:#f59e0b" aria-pressed="true">代价地图</button>
+      <button id="showPoints" class="chip" style="--swatch:#0ea5a4" aria-pressed="true">雷达点</button>
+    </div>
+    <div id="scale" class="overlay" hidden><span></span><i></i></div>
+    <div id="zoom" class="overlay">
+      <button id="zoomIn" title="放大" aria-label="放大">+</button>
+      <button id="zoomOut" title="缩小" aria-label="缩小">−</button>
+      <button id="zoomFit" title="显示整张地图" aria-label="显示整张地图">⤢</button>
+    </div>
+  </div>
+  <aside>
+    <div id="goal" data-empty="true"><span id="goalText">点击地图选择目标</span><button id="clear" title="清除目标" aria-label="清除目标" hidden>×</button></div>
+    <button id="plan" class="action" disabled>规划路径</button>
+    <button id="go" class="action" disabled>开始导航</button>
+    <button id="stop" class="action">停止</button>
+    <p id="message" aria-live="polite"></p>
+    <details>
+      <summary>高级设置</summary>
+      <label class="setting" for="avoid">实时避障<input id="avoid" type="checkbox" disabled></label>
+      <label class="setting" for="inflation">障碍膨胀距离<output id="inflationValue">—</output></label>
+      <input id="inflation" type="range" min="0.3" max="1" step="0.05" value="0.3" disabled>
+      <p class="hint">越大，路径离障碍越远；比它两倍窄的口子会被绕开。</p>
+    </details>
+  </aside>
 </main>
 <script>
-const canvas = document.querySelector('#map');
-const ctx = canvas.getContext('2d');
-const connection = document.querySelector('#connection');
-const coordinates = document.querySelector('#coordinates');
-const result = document.querySelector('#result');
-const button = document.querySelector('#plan');
-const reset = document.querySelector('#reset');
-const navigate = document.querySelector('#navigate');
-const cancel = document.querySelector('#cancel');
-const navigationStatus = document.querySelector('#navigationStatus');
-let navigationToken, heartbeatBusy = false;
-let grid, raster, target, drag, view;
-let path = [], state = {}, pending = false;
-const costToggle = document.querySelector('#costmap');
-const costStatus = document.querySelector('#costStatus');
-const obstacleToggle = document.querySelector('#obstacles');
-const obstacleStatus = document.querySelector('#obstacleStatus');
-const planningObstaclesToggle = document.querySelector('#planningObstacles');
-const planningObstaclesStatus = document.querySelector('#planningObstaclesStatus');
-let planningObstacles, planningObstaclesPending = false, planningObstaclesRequest, planningObstaclesVersion = 0;
-const thresholdInputs = {
-  neighbor_radius: document.querySelector('#neighborRadius'),
-  min_points: document.querySelector('#minPoints'),
-  inflation_radius: document.querySelector('#inflationRadius'),
-};
-const thresholdValues = {
-  neighbor_radius: document.querySelector('#neighborRadiusValue'),
-  min_points: document.querySelector('#minPointsValue'),
-  inflation_radius: document.querySelector('#inflationRadiusValue'),
-};
-const thresholdStatus = document.querySelector('#thresholdStatus');
-let thresholdDraft;
-let costs, costRaster, obstacles;
-obstacleToggle.onchange = () => {
-  obstacleStatus.textContent = obstacleToggle.checked ? '等待实时雷达点云' : '实时雷达图层已隐藏';
-  draw();
-};
+const $ = id => document.getElementById(id);
+const canvas = $('map'), ctx = canvas.getContext('2d');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const colors = () => dark.matches
+  ? {free: 62, unknown: 30, wall: 232, path: '#6f9bff', casing: '#0b0c0e', robot: '#6f9bff', goal: '#ff9d4d', point: '#2dd4bf'}
+  : {free: 255, unknown: 214, wall: 38, path: '#2563eb', casing: '#ffffff', robot: '#2563eb', goal: '#f97316', point: '#0d9488'};
 
-function setCosts(next) {
-  costs = next;
-  costRaster = document.createElement('canvas');
-  costRaster.width = next.width;
-  costRaster.height = next.height;
-  const pixels = costRaster.getContext('2d');
-  const image = pixels.createImageData(next.width, next.height);
-  next.data.forEach((value, i) => {
-    if (value === 0 || value === 255) return;
-    const row = Math.floor(i / next.width);
-    const offset = ((next.height - row - 1) * next.width + i % next.width) * 4;
-    const color = value >= 253 ? [235, 55, 73, 195] : [255, 145, 45, 25 + Math.round(value / 2)];
-    image.data.set(color, offset);
-  });
-  pixels.putImageData(image, 0, 0);
+let grid, raster, costs, costRaster, points;          // map data
+let state = {}, online = false, settings;             // what the server last reported
+let target = null, headingChosen = false, path = [];
+let busy = '', note = null;                           // request in flight, result of the last one
+let token, beating = false, wasActive = false;
+let settingsVersion = 0, draft;
+const cam = {zoom: 1, u: 0, v: 0};                    // u, v: metres along the map's own axes at the canvas centre
+let view, queued = false;
+const show = {costs: true, points: true};
+try { Object.assign(show, JSON.parse(localStorage.getItem('g1-nav-layers') || '{}')); } catch {}
+
+// ---- Map drawing ----
+
+function paint(data, width, height, pixel) {
+  const image = document.createElement('canvas');
+  image.width = width;
+  image.height = height;
+  const context = image.getContext('2d');
+  const pixels = context.createImageData(width, height);
+  for (let i = 0; i < data.length; i++) {
+    const rgba = pixel(data[i]);
+    if (rgba) pixels.data.set(rgba, ((height - Math.floor(i / width) - 1) * width + i % width) * 4);
+  }
+  context.putImageData(pixels, 0, 0);
+  return image;
 }
 
-costToggle.onchange = draw;
+function paintMap() {
+  const c = colors();
+  raster = paint(grid.data, grid.width, grid.height, value => {
+    const tone = value < 0 ? c.unknown : Math.round(c.free + (c.wall - c.free) * value / 100);
+    return [tone, tone, tone, 255];
+  });
+}
 
 function setGrid(next) {
   grid = next;
-  raster = document.createElement('canvas');
-  raster.width = grid.width;
-  raster.height = grid.height;
-  const pixels = raster.getContext('2d');
-  const image = pixels.createImageData(grid.width, grid.height);
-  grid.data.forEach((value, i) => {
-    const col = i % grid.width, row = Math.floor(i / grid.width);
-    const offset = ((grid.height - row - 1) * grid.width + col) * 4;
-    const tone = value < 0 ? 104 : 226 - Math.round(value * 1.9);
-    image.data.set([tone, tone, tone, 255], offset);
-  });
-  pixels.putImageData(image, 0, 0);
+  paintMap();
+  cam.zoom = 1;
+  cam.u = grid.width * grid.resolution / 2;
+  cam.v = grid.height * grid.resolution / 2;
 }
+
+function setCosts(next) {
+  costs = next;
+  costRaster = paint(next.data, next.width, next.height, value =>
+    value === 0 || value === 255 ? null
+      : value === 254 ? [220, 60, 50, 150] : [245, 158, 11, value === 253 ? 110 : 12 + Math.round(value * .25)]);
+}
+
+function layout() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!grid) return view = null;
+  const mapW = grid.width * grid.resolution, mapH = grid.height * grid.resolution;
+  const fit = Math.min((w - 32) / mapW, (h - 32) / mapH);
+  cam.zoom = Math.min(Math.max(cam.zoom, 1), Math.max(1, 400 / fit));
+  cam.u = Math.min(Math.max(cam.u, 0), mapW);
+  cam.v = Math.min(Math.max(cam.v, 0), mapH);
+  return view = {w, h, mapW, mapH, scale: fit * cam.zoom};
+}
+
+const onScreen = (u, v) => [view.w / 2 + (u - cam.u) * view.scale, view.h / 2 - (v - cam.v) * view.scale];
 
 function project([x, y]) {
-  const dx = x - grid.x, dy = y - grid.y;
-  const c = Math.cos(grid.yaw), s = Math.sin(grid.yaw);
-  return [view.left + (c * dx + s * dy) * view.scale,
-          view.bottom - (-s * dx + c * dy) * view.scale];
+  const dx = x - grid.x, dy = y - grid.y, c = Math.cos(grid.yaw), s = Math.sin(grid.yaw);
+  return onScreen(c * dx + s * dy, -s * dx + c * dy);
 }
 
-function world(event) {
-  const rect = canvas.getBoundingClientRect();
-  const u = (event.clientX - rect.left - view.left) / view.scale;
-  const v = (view.bottom - event.clientY + rect.top) / view.scale;
+function world([px, py]) {
+  const u = cam.u + (px - view.w / 2) / view.scale, v = cam.v - (py - view.h / 2) / view.scale;
   const c = Math.cos(grid.yaw), s = Math.sin(grid.yaw);
-  return [grid.x + c * u - s * v, grid.y + s * u + c * v];
+  return {u, v, x: grid.x + c * u - s * v, y: grid.y + s * u + c * v};
 }
 
-function arrow(pose, color) {
+function marker(pose, color, casing, ring) {
   const [x, y] = project(pose);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(grid.yaw - pose[2]);
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#10202b';
-  ctx.lineWidth = 2;
+  if (ring) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, 2 * Math.PI);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = .35;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   ctx.beginPath();
   ctx.moveTo(13, 0);
-  ctx.lineTo(-8, -7);
-  ctx.lineTo(-5, 0);
-  ctx.lineTo(-8, 7);
+  ctx.lineTo(-8, -8);
+  ctx.lineTo(-4, 0);
+  ctx.lineTo(-8, 8);
   ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = casing;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
   ctx.stroke();
+  ctx.fill();
   ctx.restore();
 }
 
 function draw() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  ctx.scale(dpr, dpr);
-  if (!grid) {
-    ctx.fillStyle = '#c0d0dc';
-    ctx.font = '16px system-ui';
-    ctx.fillText('等待 PC2 发布地图', 20, 35);
+  queued = false;
+  const scaleBar = $('scale');
+  if (!layout()) {
+    scaleBar.hidden = true;
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--muted');
+    ctx.font = '14px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(online ? '等待地图…' : '正在连接…', canvas.clientWidth / 2, canvas.clientHeight / 2);
     return;
   }
-  const mapW = grid.width * grid.resolution, mapH = grid.height * grid.resolution;
-  const scale = Math.min((w - 20) / mapW, (h - 20) / mapH);
-  view = {scale, left: (w - mapW * scale) / 2, bottom: (h + mapH * scale) / 2};
+  const c = colors(), {scale, mapW, mapH} = view;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(raster, view.left, view.bottom - mapH * scale, mapW * scale, mapH * scale);
-  if (costToggle.checked && state.costmap && costs?.frame === grid.frame) {
+  const [left, top] = onScreen(0, mapH);
+  ctx.drawImage(raster, left, top, mapW * scale, mapH * scale);
+  if (show.costs && costs?.frame === grid.frame) {
     const [x, y] = project([costs.x, costs.y]);
-    const width = costs.width * costs.resolution * scale;
     const height = costs.height * costs.resolution * scale;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(grid.yaw - costs.yaw);
-    ctx.drawImage(costRaster, 0, -height, width, height);
+    ctx.drawImage(costRaster, 0, -height, costs.width * costs.resolution * scale, height);
     ctx.restore();
   }
-  if (obstacleToggle.checked && obstacles?.frame === grid.frame) {
-    ctx.fillStyle = '#b97aff';
-    for (const point of obstacles.points) {
+  if (show.points && points?.frame === grid.frame) {
+    const size = Math.min(Math.max(.06 * scale, 2.5), 6);
+    ctx.fillStyle = c.point;
+    for (const point of points.points) {
       const [x, y] = project(point);
-      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
     }
   }
-  ctx.strokeStyle = '#26be8a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  path.forEach((p, i) => i ? ctx.lineTo(...project(p)) : ctx.moveTo(...project(p)));
-  ctx.stroke();
-  if (state.pose) arrow(state.pose, '#5cd7ff');
-  if (target) arrow(target, '#ffbe69');
+  if (path.length) {
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.beginPath();
+    path.forEach((p, i) => i ? ctx.lineTo(...project(p)) : ctx.moveTo(...project(p)));
+    ctx.strokeStyle = c.casing;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = c.path;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  if (target) marker(target, c.goal, c.casing, true);
+  if (state.pose) marker(state.pose, c.robot, c.casing);
+  const metres = [10, 5, 2, 1, .5, .2, .1].find(length => length * scale <= 120) || .1;
+  scaleBar.hidden = false;
+  scaleBar.firstElementChild.textContent = metres >= 1 ? `${metres} 米` : `${metres * 100} 厘米`;
+  scaleBar.lastElementChild.style.width = `${metres * scale}px`;
 }
 
-function update() {
-  coordinates.textContent = target
-    ? `X ${target[0].toFixed(2)} m · Y ${target[1].toFixed(2)} m · ${Math.round(target[2] * 180 / Math.PI)}°`
-    : '目标尚未选择';
-  const active = state.navigation?.active;
-  const changing = planningObstaclesPending || planningObstacles?.busy || active;
-  const known = planningObstacles?.available && typeof planningObstacles.enabled === 'boolean';
-  button.disabled = !target || !state.pose || !state.planner || !known || !!thresholdDraft || pending || changing;
-  reset.disabled = !target || pending || changing;
-  navigate.disabled = button.disabled || !path.length || !state.navigation?.available;
-  cancel.disabled = !active && !navigationToken && !pending;
-  navigationStatus.textContent = active ? state.navigation.message
-    : state.navigation?.reason || state.navigation?.message || '等待导航服务';
-  planningObstaclesToggle.checked = planningObstaclesPending
-    && typeof planningObstaclesRequest?.enabled === 'boolean'
-    ? planningObstaclesRequest.enabled : known && planningObstacles.enabled;
-  planningObstaclesToggle.disabled = !known || pending || changing;
-  planningObstaclesStatus.dataset.enabled = known ? String(planningObstacles.enabled) : 'unknown';
-  if (active) {
-    planningObstaclesStatus.textContent = '导航执行中，停止后可调整';
-  } else if (changing) {
-    planningObstaclesStatus.textContent = planningObstaclesPending
-      ? (planningObstaclesRequest.thresholds ? '正在应用阈值并更新代价地图…' :
-          planningObstaclesRequest.enabled ? '正在开启规划实时障碍…' : '正在关闭规划实时障碍并更新地图…')
-      : '另一终端正在切换规划实时障碍…';
-  } else if (known) {
-    planningObstaclesStatus.textContent = planningObstacles.enabled
-      ? '已开启 · 规划考虑实时障碍'
-      : '已关闭 · 使用静态地图障碍';
-  } else {
-    planningObstaclesStatus.textContent = planningObstacles?.message || '避障状态未知，等待连接';
-  }
-  for (const [name, slider] of Object.entries(thresholdInputs)) {
-    slider.disabled = !known || pending || changing;
-    const value = thresholdDraft?.[name] ?? (known ? planningObstacles.thresholds?.[name] : undefined);
-    if (typeof value === 'number') {
-      slider.value = value;
-      thresholdValues[name].textContent = name === 'min_points' ? `${value} 点` : `${value.toFixed(2)} m`;
-    } else {
-      thresholdValues[name].textContent = '—';
-    }
-  }
-  const counts = planningObstacles?.cloud;
-  thresholdStatus.textContent = changing ? '正在更新，等待代价地图确认…' : thresholdDraft
-    ? '当前为预览值，松开滑块后应用。' : !known ? '阈值状态未知，等待连接。'
-    : !planningObstacles.enabled ? '实时障碍已关闭；点群阈值待重新开启后使用，膨胀距离仍影响静态障碍。'
-    : counts ? `当前帧：输入 ${counts.input_points} 点 → 候选 ${counts.candidate_points} 点 → 障碍 ${counts.obstacle_points} 点`
-    : '已读取生效值。拖动预览，松手后应用。';
-  draw();
+function redraw() {
+  if (!queued) requestAnimationFrame(draw);
+  queued = true;
 }
+
+function zoomAt([px, py], factor) {
+  if (!view) return;
+  const before = world([px, py]);
+  cam.zoom *= factor;
+  layout();
+  cam.u = before.u - (px - view.w / 2) / view.scale;
+  cam.v = before.v + (py - view.h / 2) / view.scale;
+  redraw();
+}
+
+// ---- Pointer: tap sets the goal, drag pans, drag on the goal turns it, wheel or pinch zooms ----
+
+const touches = new Map();
+let gesture = null;
+const at = event => {
+  const box = canvas.getBoundingClientRect();
+  return [event.clientX - box.left, event.clientY - box.top];
+};
+const editable = () => !busy && !draft && !state.navigation?.active;
+const pinch = () => {
+  const [a, b] = [...touches.values()];
+  return {middle: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], spread: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1};
+};
 
 canvas.onpointerdown = event => {
-  if (!grid || state.navigation?.active || pending || planningObstaclesPending || planningObstacles?.busy || event.button !== 0) return;
-  const xy = world(event);
-  const [px, py] = project(xy);
-  if (px < view.left || px >= view.left + grid.width * grid.resolution * view.scale ||
-      py <= view.bottom - grid.height * grid.resolution * view.scale || py > view.bottom) return;
+  if (!view) return;
   canvas.setPointerCapture(event.pointerId);
-  target = [...xy, state.pose?.[2] ?? 0];
-  drag = event.pointerId;
-  path = [];
-  result.textContent = '';
-  update();
-};
-canvas.onpointermove = event => {
-  if (drag !== event.pointerId) return;
-  const [x, y] = world(event);
-  if (Math.hypot(x - target[0], y - target[1]) * view.scale < 5) return;
-  target[2] = Math.atan2(y - target[1], x - target[0]);
-  update();
-};
-canvas.onlostpointercapture = () => { drag = undefined; };
-reset.onclick = () => { target = null; path = []; result.textContent = ''; update(); };
-async function applyPlanningOptions(request) {
-  planningObstaclesRequest = request;
-  planningObstaclesPending = true;
-  planningObstaclesVersion += 1;
-  path = [];
-  result.textContent = '';
-  update();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), request.thresholds ? 80000 : 15000);
-  try {
-    const response = await fetch('/api/planning-obstacles', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(request), signal: controller.signal,
-    });
-    const data = await response.json();
-    planningObstacles = data.planning_obstacles;
-    if (!response.ok) throw new Error(data.error || '更新未完成');
-    if (!planningObstacles?.available || planningObstacles.busy ||
-        (request.thresholds ? Object.keys(request.thresholds).some(
-          key => planningObstacles.thresholds?.[key] !== request.thresholds[key])
-          : planningObstacles.enabled !== request.enabled)) {
-      throw new Error('尚未确认生效状态');
-    }
-    result.textContent = request.thresholds
-      ? '障碍阈值已生效，请重新点击“规划路径”。'
-      : '规划实时障碍已切换，请重新点击“规划路径”。';
-  } catch (error) {
-    planningObstacles = undefined;
-    result.textContent = `规划障碍设置失败 · ${error.name === 'AbortError' ? '响应超时，正在重新读取状态' : error.message}`;
-  } finally {
-    clearTimeout(timer);
-    thresholdDraft = undefined;
-    planningObstaclesPending = false;
-    planningObstaclesVersion += 1;
-    update();
-  }
-}
-planningObstaclesToggle.onchange = () => applyPlanningOptions({enabled: planningObstaclesToggle.checked});
-for (const slider of Object.values(thresholdInputs)) {
-  slider.oninput = () => {
-    thresholdDraft = Object.fromEntries(Object.entries(thresholdInputs).map(([name, input]) => [name, Number(input.value)]));
-    path = [];
-    update();
-  };
-  slider.onchange = () => {
-    if (thresholdDraft && !planningObstaclesPending) applyPlanningOptions({thresholds: {...thresholdDraft}});
-  };
-}
-button.onclick = async () => {
-  pending = true;
-  path = [];
-  result.textContent = '正在等待 PC2 规划…';
-  update();
-  const [x, y, yaw] = target;
-  try {
-    const response = await fetch('/api/plan', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({x, y, yaw}),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    path = data.path;
-    const length = path.slice(1).reduce((sum, p, i) =>
-      sum + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
-    result.textContent = `规划成功 · ${length.toFixed(2)} m · ${path.length} 个路径点`;
-  } catch (error) {
-    result.textContent = `规划失败 · ${error.message}`;
-  } finally {
-    pending = false;
-    update();
-  }
+  const p = at(event);
+  touches.set(event.pointerId, p);
+  if (touches.size === 2) return gesture = {kind: 'pinch', ...pinch()};
+  if (touches.size > 2) return;
+  const grabbed = target && editable() && event.button === 0
+    && Math.hypot(p[0] - project(target)[0], p[1] - project(target)[1]) < 22;
+  gesture = {kind: grabbed ? 'turn' : event.button === 0 ? 'tap' : 'pan', start: p, last: p};
 };
 
-async function navigationRequest(route, data = {}) {
-  const response = await fetch(route, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
-  const reply = await response.json();
-  if (!response.ok) throw new Error(reply.error || '导航请求失败');
-  return reply;
+canvas.onpointermove = event => {
+  if (!gesture || !touches.has(event.pointerId)) return;
+  const p = at(event);
+  touches.set(event.pointerId, p);
+  if (gesture.kind === 'pinch') {
+    if (touches.size !== 2) return;
+    const now = pinch();
+    cam.u -= (now.middle[0] - gesture.middle[0]) / view.scale;
+    cam.v += (now.middle[1] - gesture.middle[1]) / view.scale;
+    zoomAt(now.middle, now.spread / gesture.spread);
+    return gesture = {kind: 'pinch', ...now};
+  }
+  if (gesture.kind === 'tap' && Math.hypot(p[0] - gesture.start[0], p[1] - gesture.start[1]) > 6) gesture.kind = 'pan';
+  if (gesture.kind === 'pan') {
+    canvas.classList.add('panning');
+    cam.u -= (p[0] - gesture.last[0]) / view.scale;
+    cam.v += (p[1] - gesture.last[1]) / view.scale;
+    redraw();
+  } else if (gesture.kind === 'turn') {
+    const here = world(p);
+    if (Math.hypot(here.x - target[0], here.y - target[1]) * view.scale > 8) {
+      target[2] = Math.atan2(here.y - target[1], here.x - target[0]);
+      headingChosen = true;
+      render();
+    }
+  }
+  gesture.last = p;
+};
+
+function release(event, cancelled) {
+  if (!touches.delete(event.pointerId)) return;
+  canvas.classList.remove('panning');
+  if (gesture?.kind === 'tap' && !cancelled && editable()) {
+    const here = world(gesture.start);
+    if (here.u >= 0 && here.u < view.mapW && here.v >= 0 && here.v < view.mapH) {
+      target = [here.x, here.y, state.pose?.[2] ?? 0];
+      headingChosen = false;
+      path = [];
+      note = null;
+      render();
+    }
+  }
+  gesture = touches.size === 1 ? {kind: 'pan', last: [...touches.values()][0]} : null;
 }
-navigate.onclick = async () => {
-  pending = true;
-  result.textContent = '正在接受目标并检查实机运控…';
-  update();
+canvas.onpointerup = event => release(event, false);
+canvas.onpointercancel = event => release(event, true);
+canvas.oncontextmenu = event => event.preventDefault();
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  zoomAt(at(event), Math.exp(-event.deltaY * (event.ctrlKey ? .01 : .0015)));
+}, {passive: false});
+const centre = () => [canvas.clientWidth / 2, canvas.clientHeight / 2];
+$('zoomIn').onclick = () => zoomAt(centre(), 1.5);
+$('zoomOut').onclick = () => zoomAt(centre(), 1 / 1.5);
+$('zoomFit').onclick = () => {
+  if (!view) return;
+  Object.assign(cam, {zoom: 1, u: view.mapW / 2, v: view.mapH / 2});
+  redraw();
+};
+for (const [id, name] of [['showCosts', 'costs'], ['showPoints', 'points']]) {
+  $(id).onclick = () => {
+    show[name] = !show[name];
+    try { localStorage.setItem('g1-nav-layers', JSON.stringify(show)); } catch {}
+    render();
+  };
+}
+
+// ---- Panel ----
+
+function render() {
+  const nav = state.navigation, active = !!nav?.active;
+  const known = !!settings?.available && typeof settings.enabled === 'boolean' && !settings.busy;
+  const ready = online && state.map && state.pose && state.planner && known;
+  const real = nav?.mode === 'real';
+  const mode = $('mode');
+  mode.textContent = !online ? '未连接' : state.demo || (active ? '导航中' : real ? '待命' : '仅规划');
+  mode.dataset.active = active;
+  for (const [id, ok, why] of [['hLink', online], ['hPose', state.pose], ['hPlanner', state.planner],
+                               ['hLidar', settings?.available, settings?.message]]) {
+    $(id).dataset.ok = online || id === 'hLink' ? !!ok : '';
+    $(id).title = !ok && why || '';
+  }
+  $('goal').dataset.empty = !target;
+  $('goalText').textContent = target
+    ? `目标 ${target[0].toFixed(2)}, ${target[1].toFixed(2)} 米 · ${Math.round(target[2] * 180 / Math.PI)}°`
+    : '点击地图选择目标';
+  $('clear').hidden = !target || !editable();
+  $('plan').disabled = !target || !ready || !editable();
+  $('go').hidden = $('stop').hidden = online && !!nav && !real;
+  $('go').disabled = $('plan').disabled || !path.length || !nav?.available;
+  $('stop').disabled = !online;
+  $('stop').dataset.active = active || !!token;
+  $('avoid').disabled = $('inflation').disabled = !known || !!busy || active;
+  $('avoid').checked = known && settings.enabled;
+  const radius = draft ?? settings?.thresholds?.inflation_radius;
+  if (typeof radius === 'number') {
+    $('inflation').value = radius;
+    $('inflationValue').textContent = `${radius.toFixed(2)} 米`;
+  } else {
+    $('inflationValue').textContent = '—';
+  }
+  $('showCosts').setAttribute('aria-pressed', show.costs);
+  $('showPoints').setAttribute('aria-pressed', show.points);
+  const [text, kind] = !online ? ['连接中断，正在重连…', 'warn']
+    : busy ? [busy]
+    : active ? [nav.message]
+    : note ? [note.text, note.kind]
+    : settings && !settings.available && settings.message ? [settings.message, 'warn']
+    : path.length && real && !nav.available ? [nav.reason, 'warn']
+    : target && !headingChosen && !path.length ? ['拖动目标箭头可以改朝向']
+    : [''];
+  $('message').textContent = text;
+  $('message').dataset.kind = kind || '';
+  redraw();
+}
+
+async function post(route, data = {}, seconds = 20) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), seconds * 1000);
   try {
-    const [x, y, yaw] = target;
-    const data = await navigationRequest('/api/navigate', {x, y, yaw});
-    navigationToken = data.token;
-    state.navigation = data.navigation;
-    path = data.path;
-    result.textContent = '实机导航已开始';
+    const response = await fetch(route, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                         body: JSON.stringify(data), signal: abort.signal});
+    const reply = await response.json();
+    if (!response.ok) throw Object.assign(new Error(reply.error || '请求失败'), {reply});
+    return reply;
   } catch (error) {
-    result.textContent = `启动失败 · ${error.message}`;
+    throw error.name === 'AbortError' ? new Error('响应超时') : error;
   } finally {
-    pending = false;
-    update();
+    clearTimeout(timer);
   }
-};
-cancel.onclick = async () => {
-  navigationToken = undefined;
+}
+
+async function run(label, task) {
+  busy = label;
+  note = null;
+  render();
   try {
-    const data = await navigationRequest('/api/navigation/cancel');
-    state.navigation = data.navigation;
-    result.textContent = data.navigation.message;
+    await task();
   } catch (error) {
-    result.textContent = `停车请求失败 · ${error.message}；请人工接管`;
+    note = {text: error.message, kind: 'error'};
+  } finally {
+    busy = '';
+    render();
   }
-  update();
+}
+
+const goal = () => ({x: target[0], y: target[1], yaw: target[2]});
+
+$('plan').onclick = () => run('正在规划…', async () => {
+  path = [];
+  path = (await post('/api/plan', goal())).path;
+  const length = path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
+  // Unless a heading was chosen, arrive facing the way the path comes in rather than turning on the spot.
+  const end = path[path.length - 1], from = [...path].reverse().find(p => Math.hypot(end[0] - p[0], end[1] - p[1]) > .3);
+  if (!headingChosen && from) target[2] = Math.atan2(end[1] - from[1], end[0] - from[0]);
+  note = {text: `路径 ${length.toFixed(1)} 米`};
+});
+
+$('go').onclick = () => run('正在启动…', async () => {
+  const reply = await post('/api/navigate', goal());
+  token = reply.token;
+  state.navigation = reply.navigation;
+  path = reply.path;
+  wasActive = true;
+});
+
+$('stop').onclick = async () => {
+  token = undefined;
+  try {
+    state.navigation = (await post('/api/navigation/cancel')).navigation;
+    note = {text: state.navigation.message};
+  } catch (error) {
+    note = {text: `停止请求失败：${error.message}。请用遥控器接管`, kind: 'error'};
+  }
+  wasActive = false;
+  render();
 };
+
+$('clear').onclick = () => {
+  target = null;
+  path = [];
+  note = null;
+  render();
+};
+
+function applySettings(request) {
+  return run('正在更新设置…', async () => {
+    settingsVersion += 1;
+    path = [];
+    try {
+      settings = (await post('/api/planning-obstacles', request, 80)).planning_obstacles;
+    } catch (error) {
+      settings = undefined;
+      throw error;
+    } finally {
+      draft = undefined;
+      settingsVersion += 1;
+    }
+  });
+}
+$('avoid').onchange = () => applySettings({enabled: $('avoid').checked});
+$('inflation').oninput = () => { draft = Number($('inflation').value); render(); };
+$('inflation').onchange = () => {
+  if (draft === settings?.thresholds?.inflation_radius) { draft = undefined; return render(); }
+  applySettings({thresholds: {inflation_radius: draft}});
+};
+
+// The server stops the robot when these stop arriving.
 setInterval(async () => {
-  if (!navigationToken || heartbeatBusy) return;
-  heartbeatBusy = true;
+  if (!token || beating) return;
+  beating = true;
   try {
-    await navigationRequest('/api/navigation/heartbeat', {token: navigationToken});
+    await post('/api/navigation/heartbeat', {token}, 4);
   } catch {
-    navigationToken = undefined;
-    result.textContent = '导航连接中断，任务将停止；请检查机器人状态。';
+    // One lost beat is not the end; the server decides when the lease has run out.
   } finally {
-    heartbeatBusy = false;
+    beating = false;
   }
 }, 500);
 
 async function refresh() {
-  const version = planningObstaclesVersion;
+  const version = settingsVersion;
   try {
-    state = await (await fetch('/api/state')).json();
-    if (!planningObstaclesPending && version === planningObstaclesVersion) {
+    const get = async route => (await fetch(route)).json();
+    state = await get('/api/state');
+    online = true;
+    if (!busy && version === settingsVersion) {
       const next = state.planning_obstacles;
-      if (path.length && (!next?.available || next.busy || (planningObstacles &&
-          (next.revision !== planningObstacles.revision || next.session !== planningObstacles.session)))) {
+      if (path.length && settings && next?.available && !state.navigation?.active
+          && (next.revision !== settings.revision || next.session !== settings.session)) {
         path = [];
-        result.textContent = '规划实时障碍设置已变化，请重新点击“规划路径”。';
+        note = {text: '设置已变化，请重新规划', kind: 'warn'};
       }
-      planningObstacles = next;
+      settings = next;
     }
-    if (!grid && state.map) setGrid(await (await fetch('/api/map')).json());
-    if (costToggle.checked && state.costmap && costs?.revision !== state.costmap) {
-      setCosts(await (await fetch('/api/costmap')).json());
+    if (!grid && state.map) setGrid(await get('/api/map'));
+    if (show.costs && state.costmap && costs?.revision !== state.costmap) setCosts(await get('/api/costmap'));
+    points = show.points ? await get('/api/obstacles') : null;
+    const active = !!state.navigation?.active;
+    if (wasActive && !active && !busy) {
+      note = {text: state.navigation.message, kind: state.navigation.phase === 'failed' ? 'error' : ''};
     }
-    if (obstacleToggle.checked) {
-      obstacles = await (await fetch('/api/obstacles')).json();
-      obstacleStatus.textContent = obstacles
-        ? `紫色实时雷达点 · ${obstacles.points.length} 点`
-        : '等待实时雷达点云';
-    }
-    costStatus.textContent = state.costmap
-      ? (costToggle.checked && costs?.frame !== grid?.frame ? '等待匹配的地图坐标系' : '红色障碍 · 橙色膨胀代价')
-      : '等待代价地图';
-    document.querySelector('#mode').textContent = state.demo || (state.navigation?.active ? '实机导航执行中' : state.navigation?.mode === 'real' ? '实机导航待命' : '仅规划');
-    if (!state.navigation?.active && !pending) navigationToken = undefined;
-    connection.textContent = [
-      'PC2 已连接', state.map ? '地图就绪' : '等待地图',
-      state.pose ? '定位 TF 可用' : '等待定位 TF',
-      state.planner ? '规划器在线' : '等待规划器',
-    ].join(' · ');
+    if (!busy) wasActive = active;
+    if (!active && !busy) token = undefined;
   } catch {
-    if (path.length) {
-      path = [];
-      result.textContent = '连接中断，旧路径已失效，请恢复连接后重新规划。';
-    }
+    online = false;
     state = {};
-    planningObstacles = undefined;
-    obstacles = null;
-    if (obstacleToggle.checked) obstacleStatus.textContent = '实时雷达连接中断';
-    costStatus.textContent = '代价地图连接中断';
-    connection.textContent = 'PC2 连接中断，等待重连';
+    settings = undefined;
+    points = null;
   }
-  update();
+  render();
   setTimeout(refresh, 1000);
 }
-window.addEventListener('resize', draw);
+
+dark.addEventListener('change', () => { if (grid) paintMap(); redraw(); });
+new ResizeObserver(redraw).observe(canvas);
 refresh();
 </script>
 </body>

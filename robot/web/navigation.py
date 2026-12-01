@@ -193,10 +193,10 @@ class NavigationSession:
 
     def state(self):
         reason = ''
-        if not self.enabled: reason = '当前使用 --plan-only 启动；重新运行 05 默认入口可启用实机导航'
-        elif not self.executable.is_file() or not os.access(self.executable, os.X_OK): reason = '未构建本机导航 SDK：运行 bash robot/sdk/build.sh'
+        if not self.enabled: reason = '只规划模式；去掉 --plan-only 重新运行才能让机器人走'
+        elif not self.executable.is_file() or not os.access(self.executable, os.X_OK): reason = '缺少导航程序；运行 ./g1_slam robot deploy build'
         elif not self.action.server_is_ready(): reason = '等待 Nav2 导航服务'
-        elif not self.healthy(): reason = '等待持续更新的定位与配准健康'
+        elif not self.healthy(): reason = '等待定位'
         with self.lock:
             return {'mode': 'real' if self.enabled else 'plan', 'available': not reason, 'reason': reason, 'phase': self.phase,
                     'active': self.token is not None, 'message': self.message}
@@ -215,7 +215,7 @@ class NavigationSession:
         with self.lock:
             if self.token: raise RuntimeError('已有实机导航任务，请先取消')
             token = secrets.token_urlsafe(24)
-            self.token, self.phase, self.message = token, 'starting', '正在检查 SDK 并接受目标'
+            self.token, self.phase, self.message = token, 'starting', '正在启动'
             self.velocity = None
         future = self.action.send_goal_async(goal)
         def cancel_late(done):
@@ -240,7 +240,7 @@ class NavigationSession:
                     transport.close(); raise RuntimeError('启动已取消')
                 self.transport = transport
                 self.deadline = time.monotonic()+WEB_LEASE
-                self.phase, self.message = 'running', '实机导航执行中'
+                self.phase, self.message = 'running', '导航中'
             handle.get_result_async().add_done_callback(lambda result: self.finished(token, result))
             threading.Thread(target=self.worker, args=(token,), daemon=True).start()
             return token

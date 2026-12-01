@@ -1,8 +1,7 @@
-"""Single-frame 3-D radius consensus, retaining PointCloud2 records and ray data."""
+"""Split a lidar frame into the points that mark obstacles and the rays that clear them."""
 import copy
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 
 def records_and_xyz(cloud):
@@ -32,17 +31,6 @@ def records_and_xyz(cloud):
     return records, xyz
 
 
-def consensus_mask(xyz, radius, minimum):
-    """Count the point itself; no accumulation across frames or cluster chaining."""
-    if minimum == 1:
-        return np.ones(len(xyz), dtype=bool)
-    if len(xyz) < minimum:
-        return np.zeros(len(xyz), dtype=bool)
-    # Request only the kth distance: bounded output memory even in dense scans.
-    distances, _ = cKDTree(xyz).query(xyz, k=[minimum], distance_upper_bound=radius + 1e-12)
-    return distances[:, 0] <= radius + 1e-12
-
-
 def select(cloud, records, mask):
     output = copy.copy(cloud)
     output.height, output.width = 1, int(np.count_nonzero(mask))
@@ -52,7 +40,7 @@ def select(cloud, records, mask):
     return output
 
 
-def filter_cloud(cloud, settings, transform, min_height, max_height, max_range):
+def filter_cloud(cloud, transform, min_height, max_height, max_range):
     records, xyz = records_and_xyz(cloud)
     finite = np.isfinite(xyz).all(axis=1)
     valid = xyz[finite]
@@ -62,9 +50,7 @@ def filter_cloud(cloud, settings, transform, min_height, max_height, max_range):
     world = valid + 2 * (quaternion[3] * cross + np.cross(axis, cross)) + translation
     eligible = ((world[:, 2] >= min_height) & (world[:, 2] <= max_height)
                 & (np.linalg.norm(valid, axis=1) <= max_range))
-    indices = np.flatnonzero(finite)[eligible]
     mask = np.zeros(len(xyz), dtype=bool)
-    mask[indices] = consensus_mask(valid[eligible], settings['neighbor_radius'], settings['min_points'])
-    # Raytracing retains finite raw returns, including rejected isolated points.
-    return (select(cloud, records, mask), select(cloud, records, finite),
-            dict(input_points=len(xyz), candidate_points=len(indices), obstacle_points=int(mask.sum())))
+    mask[np.flatnonzero(finite)[eligible]] = True
+    # Raytracing keeps every finite return, also those outside the height band.
+    return select(cloud, records, mask), select(cloud, records, finite)
