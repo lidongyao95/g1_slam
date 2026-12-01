@@ -47,6 +47,15 @@ pc2_access_ip() {
     fi
 }
 
+# Where this run's logs are and the command that copies them to the access computer.
+print_log_copy() {
+    local address
+    address=$(pc2_access_ip)
+    say "本次日志（含每次导航的速度记录 control-*.csv）：$run_dir"
+    say '拷到自己的电脑：在 Mac 等访问电脑上执行'
+    printf 'scp -r unitree@%s:%s .\n' "${address:-PC2_IP}" "$run_dir"
+}
+
 print_web_access() {
     local web_port=$1 address
     address=$(pc2_access_ip)

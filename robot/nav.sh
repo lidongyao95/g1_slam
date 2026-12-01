@@ -156,4 +156,7 @@ else
     say '当前只规划路径。要让机器人走，去掉 --plan-only 重新运行。'
 fi
 print_web_access "$port"
+# Shown at the start and again when the run ends, where it is the last thing on the screen.
+print_log_copy
+trap 'stop_owned; print_log_copy' EXIT
 session_wait
