@@ -159,7 +159,13 @@ local_costmap:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
       always_send_full_costmap: true
-      footprint: '[[0.34, 0.28], [0.34, -0.28], [-0.34, -0.28], [-0.34, 0.28]]'
+      # Not the robot's outline but the distance at which it counts as colliding: the planner
+      # and DWB refuse any cell whose centre is within the footprint's half width (0.2 m) of an
+      # obstacle. With the full half width of 0.28 m the real robot, following a path 0.3 m from
+      # a panel and swaying 5 cm, kept drifting into refused cells: DWB then had no valid
+      # trajectory, the planner no valid start, and navigation aborted. Keeping the path away
+      # from obstacles is the inflation layer's job.
+      footprint: '[[0.25, 0.2], [0.25, -0.2], [-0.25, -0.2], [-0.25, 0.2]]'
       transform_tolerance: 0.3
       obstacle_layer:
         plugin: nav2_costmap_2d::ObstacleLayer
@@ -225,7 +231,13 @@ global_costmap:
         cost_scaling_factor: 4.0
         inflation_radius: 0.3
       always_send_full_costmap: true
-      footprint: '[[0.34, 0.28], [0.34, -0.28], [-0.34, -0.28], [-0.34, 0.28]]'
+      # Not the robot's outline but the distance at which it counts as colliding: the planner
+      # and DWB refuse any cell whose centre is within the footprint's half width (0.2 m) of an
+      # obstacle. With the full half width of 0.28 m the real robot, following a path 0.3 m from
+      # a panel and swaying 5 cm, kept drifting into refused cells: DWB then had no valid
+      # trajectory, the planner no valid start, and navigation aborted. Keeping the path away
+      # from obstacles is the inflation layer's job.
+      footprint: '[[0.25, 0.2], [0.25, -0.2], [-0.25, -0.2], [-0.25, 0.2]]'
       transform_tolerance: 0.3
 map_server:
   ros__parameters:
