@@ -144,6 +144,19 @@ excludes=(
   --exclude='.deps/src/unitree_mujoco/' --exclude='.deps/src/unitree_rl_mjlab/'
 )
 if [[ "$action" == sync ]]; then
+  # PC2 gets a copy without .git and cannot fetch submodules itself, so they must be filled in here.
+  submodule_files=(.deps/src/livox_ros_driver2/package_ROS2.xml .deps/src/Livox-SDK2/CMakeLists.txt
+    .deps/src/unitree_sdk2/lib/aarch64/libunitree_sdk2.a)
+  for file in "${submodule_files[@]}"; do
+    [[ -f "$repo/$file" ]] && continue
+    echo '本机的子模块源码还没有下载，现在下载（需要能访问 GitHub）。' | tee -a "$log_file"
+    git -C "$repo" submodule update --init .deps/src/Livox-SDK2 .deps/src/livox_ros_driver2 .deps/src/unitree_sdk2 ||
+      { echo '错误：子模块下载失败；联网后运行 git submodule update --init .deps/src/Livox-SDK2 .deps/src/livox_ros_driver2 .deps/src/unitree_sdk2' >&2; exit 1; }
+    break
+  done
+  for file in "${submodule_files[@]}"; do
+    [[ -f "$repo/$file" ]] || { echo "错误：子模块下载后仍缺少 ${file}。" >&2; exit 1; }
+  done
   echo '第四步：以本地源码为准同步 PC2（含删除远端多余源码）' | tee -a "$log_file"
   ssh -o ConnectTimeout=6 "$PC2_HOST" "mkdir -p ~/'$remote_repo' ~/'$PC2_WORKSPACE'/g1_real_data"
   # 排除项同时保护接收端；禁止 --delete-excluded，保留 PC2 本机构建与运行数据。

@@ -84,6 +84,12 @@ if [[ " $G1_BUILD_PACKAGES " == *" open3d_loc "* ]]; then
     done
     if [[ -z "$OPEN3D_DIR" ]]; then
         echo "open3d_loc requested but Open3D CMake config was not found for ${ARCH}." >&2
+        if [[ "$ARCH" == aarch64 ]]; then
+            echo "PC2 上的 Open3D 是手工安装在 .deps/arm-open3d 里的，换了仓库目录就要带过去：" >&2
+            echo "  find ~ -maxdepth 6 -path '*/.deps/arm-open3d'    # 找到旧目录" >&2
+            echo "  cp -a <旧目录> $REPO_ROOT/.deps/                  # 拷贝，不要软链接" >&2
+            echo "详见 docs/setup.md“全新的 PC2”一节。" >&2
+        fi
         echo "Set G1_BUILD_PACKAGES='livox_ros_driver2 fast_lio' to build without localization." >&2
         exit 1
     fi

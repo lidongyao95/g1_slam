@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs on PC2, started by `./g1_slam robot deploy build`. The build keeps going if SSH disconnects.
+# Runs on PC2, started by `./g1_slam robot deploy build` from the development computer or by
+# `./g1_slam setup` on PC2 itself. The build keeps going if SSH disconnects.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
@@ -28,8 +29,16 @@ verify_install() {
 if [[ "${1:-}" == --worker ]]; then
   run_dir=$2
   set +e
-  ROS_DISTRO=foxy G1_BUILD_JOBS=2 bash shared/build_ros.sh
-  result=$?
+  result=0
+  # A fresh PC2 has no Livox SDK yet; it is compiled here from the synced sources.
+  if [[ ! -f .deps/sdk/lib/liblivox_lidar_sdk_shared.so ]]; then
+    ROS_DISTRO=foxy G1_BUILD_JOBS=2 bash shared/setup_deps.sh
+    result=$?
+  fi
+  if ((result == 0)); then
+    ROS_DISTRO=foxy G1_BUILD_JOBS=2 bash shared/build_ros.sh
+    result=$?
+  fi
   if ((result == 0)); then
     bash robot/sdk/build.sh
     result=$?

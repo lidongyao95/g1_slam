@@ -30,6 +30,7 @@ usage() {
 几个人共用一台电脑时，每人在 local.conf 里写自己的域号（见 docs/multiuser/README.md）。
 
 真机（在 PC2 上运行）
+  ./g1_slam setup                在 PC2 上重新安装依赖并编译（deploy all 已经做过）
   ./g1_slam robot check          检查 PC2 环境
   ./g1_slam robot map 地图名      建图并导出
   ./g1_slam robot nav 地图名      定位并打开导航网页
