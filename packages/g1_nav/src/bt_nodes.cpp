@@ -1,7 +1,7 @@
 // Behavior tree nodes for the G1.
 //
 //   RememberPath         keep the last route that was found
-//   ObjectBlocksPath     is a person (or a box, table...) standing on the way we were going?
+//   ObjectBlocksPath     is a person (or an obstacle) standing on the way we were going?
 //   PathUpToObject       the route we had, cut short a little before the person standing on it
 //   Within               has this branch been running for less than a set time?
 //   Report               say on /g1/nav_status what the robot is doing and why
@@ -136,7 +136,7 @@ public:
   }
 
   // What is seen flickers: a person in a doorway is hidden by the frame for a moment, or is
-  // named a box for one cycle. One miss must not end the waiting.
+  // named an obstacle for one cycle. One miss must not end the waiting.
   BT::NodeStatus tick() override
   {
     double memory = 1.5;

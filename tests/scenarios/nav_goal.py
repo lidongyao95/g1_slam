@@ -60,7 +60,7 @@ class Probe(Node):
   self.min_clearance=None;self.contacts=0;self.contacts_at_start=None;self.clearances=[];self.closest=None
   self.create_subscription(Float32MultiArray,'/g1_sim/clearance',self.on_clearance,10)
   self.pace=[]
-  # What the detector called each true object: {true kind: {reported kind: count}}.
+  # What the detector called each person and each other thing: {person|obstacle: {person|obstacle|not seen: count}}.
   self.truth_objects=[];self.naming={};self.restless={};self.people_gap=100.
   self.create_subscription(MarkerArray,'/g1_sim/objects',lambda m:setattr(self,'truth_objects',m.markers),10)
   self.create_subscription(MarkerArray,'/g1/objects',self.on_objects,10)

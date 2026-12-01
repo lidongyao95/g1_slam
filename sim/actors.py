@@ -79,12 +79,12 @@ class Cast:
         return float(sum(delay for mover, delay in zip(self.movers, self.delays) if not mover.trigger))
 
     def markers(self, now, stamp):
-        """The true class, place and size of every mover, in the map frame."""
+        """Every mover in the map frame: person or obstacle, place and size."""
         message = MarkerArray()
         for index, (mover, (x, y)) in enumerate(zip(self.movers, self.positions(now))):
             marker = Marker()
             marker.header.stamp, marker.header.frame_id = stamp, 'map'
-            marker.ns, marker.id, marker.text = mover.kind, index, mover.name
+            marker.ns, marker.id, marker.text = 'person' if mover.kind == 'person' else 'obstacle', index, mover.name
             marker.type = Marker.CYLINDER if mover.round else Marker.CUBE
             marker.action = Marker.ADD
             mx, my, _ = scene_map.to_map(self.origin, x, y)

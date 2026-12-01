@@ -280,7 +280,7 @@ def main():
     p.add_argument('--record-title',default='',help='Short title shown in the top left corner of the video')
     p.add_argument('--actors',help='Name of a cast of people and boxes defined by the scene')
     p.add_argument('--truth-objects',action='store_true',
-                   help='Report the true class and place of everything within 6 m on /g1/objects, in place of the lidar detector')
+                   help='Report every person and obstacle within 6 m on /g1/objects, in place of the lidar detector')
     p.add_argument('--map-dir',help='Map in use, so objects are reported in its frame')
     p.add_argument('--gantry',action='store_true',help='Carry the robot along the scene route for mapping instead of walking')
     p.add_argument('--start-x',type=float);p.add_argument('--start-y',type=float)

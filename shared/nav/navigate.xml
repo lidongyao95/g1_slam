@@ -9,7 +9,7 @@
     1. A person stands on the way we had and there is no other route:
        walk up to them, stand there and try again every second, for up to `seconds` of patience.
     2. The robot is almost touching something: take a short step away from it.
-    3. A box, table or panel stands on the way we had: stand and watch it for six seconds.
+    3. Something that is not a person stands on the way we had: stand and watch it for six seconds.
        Something that shifts about in that time is a person after all (case 1);
        otherwise it will not move, so give up.
     4. Anything else: clear the costmaps and retry for a few seconds, then give up.
@@ -55,20 +55,20 @@
           <Report message="too close to an obstacle; stepped away"/>
         </Sequence>
         <Sequence name="WatchObject">
-          <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="box,table,panel,unknown"/>
+          <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="obstacle"/>
           <Within seconds="6.0" idle_reset="5.0"/>
           <Report message="something is in the only way through; watching whether it moves"/>
           <Wait wait_duration="1.0"/>
         </Sequence>
         <ForceFailure name="BlockedByObject">
           <Sequence>
-            <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="box,table,panel,unknown"/>
+            <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="obstacle"/>
             <Report message="giving up: something that will not move is in the only way through"/>
           </Sequence>
         </ForceFailure>
         <Sequence name="RetryBriefly">
           <Inverter>
-            <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="box,table,panel,unknown"/>
+            <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="obstacle"/>
           </Inverter>
           <Within seconds="5.0" idle_reset="5.0"/>
           <Report message="no route; clearing the map of old obstacles and trying again"/>
@@ -79,7 +79,7 @@
         <ForceFailure name="GiveUp">
           <Sequence>
             <Inverter>
-              <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="box,table,panel,unknown"/>
+              <ObjectBlocksPath path="{route}" lookahead="100.0" margin="0.7" kinds="obstacle"/>
             </Inverter>
             <Report message="giving up: the way is blocked and there is no other route"/>
           </Sequence>

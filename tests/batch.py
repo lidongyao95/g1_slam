@@ -165,7 +165,7 @@ def summarise(finished):
             lines.append(f"    people: closest {min(r['closest_person_m'] for r in people):.2f} / "
                          f"{statistics.median(r['closest_person_m'] for r in people):.2f} m (min / median), "
                          f"kept waiting {statistics.median(r['people_waited_s'] for r in people):.1f} s (median, all people together)")
-        # How often each true kind of object was named correctly by the detector.
+        # How often the detector told people and other things apart.
         naming = {}
         for entry in entries:
             for kind, counts in (entry['result'].get('naming') or {}).items():

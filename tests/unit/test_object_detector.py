@@ -1,4 +1,4 @@
-"""The detector's shape measurements and names, on points made up to look like each kind of object."""
+"""The detector tells people from other things, on points made up to look like each kind of object."""
 import importlib.util
 import unittest
 from pathlib import Path
@@ -41,28 +41,27 @@ class Names(unittest.TestCase):
     def test_person(self):
         self.assertEqual(name(np.vstack([side(.22, .2, 1.6), disc(.12, 1.7, 60)])), 'person')
 
-    def test_panel(self):
-        self.assertEqual(name(block(.5, .02, .8)), 'panel')
+    def test_panel_round_table_and_box_are_obstacles(self):
+        self.assertEqual(name(block(.5, .02, .8)), 'obstacle')
+        self.assertEqual(name(np.vstack([disc(.45, .75), side(.05, .2, .7, 40)])), 'obstacle')
+        self.assertEqual(name(block(.35, .35, .75)), 'obstacle')
 
-    def test_round_table(self):
-        self.assertEqual(name(np.vstack([disc(.45, .75), side(.05, .2, .7, 40)])), 'table')
+    def test_tall_wide_block_is_not_a_person(self):
+        self.assertEqual(name(block(.35, .35, 1.5)), 'obstacle')
 
-    def test_box(self):
-        self.assertEqual(name(block(.35, .35, .75)), 'box')
+    def test_a_tall_board_on_edge_is_not_a_person(self):
+        self.assertEqual(name(block(.3, .02, 1.6)), 'obstacle')
 
-    def test_tall_wide_block_is_a_box_not_a_person(self):
-        self.assertEqual(name(block(.35, .35, 1.5)), 'box')
-
-    def test_something_long_and_thick_is_unknown(self):
-        self.assertEqual(name(block(1.2, .4, 1.0)), 'unknown')
+    def test_something_long_and_thick_is_an_obstacle(self):
+        self.assertEqual(name(block(1.2, .4, 1.0)), 'obstacle')
 
     def test_anything_that_moved_is_a_person(self):
         self.assertEqual(name(block(.35, .35, .75), moved=True), 'person')
 
     def test_names_do_not_depend_on_which_way_the_object_faces(self):
         for turn in np.linspace(0, np.pi, 7):
-            self.assertEqual(name(block(.5, .02, .8), turn), 'panel')
-            self.assertEqual(name(block(.35, .35, .75), turn), 'box')
+            self.assertEqual(name(block(.5, .02, .8), turn), 'obstacle')
+            self.assertEqual(name(np.vstack([side(.22, .2, 1.6, arc=2 * np.pi), disc(.12, 1.7, 60)]), turn), 'person')
 
 
 class Grouping(unittest.TestCase):
@@ -82,13 +81,13 @@ class Remembering(unittest.TestCase):
         front = block(.35, .35, .75)[600:]                 # only the face towards the lidar
         flank = front[:, [1, 0, 2]]                        # later, the face round the corner
         _, first, _ = tracks.update(front[:, :2], front[:, 2], 0.)
-        self.assertLess(first['width'], 0.15)              # one face alone looks like a panel
+        self.assertLess(first['width'], 0.15)              # one face alone is thin
         for step in range(1, 30):                          # the robot has walked round; only the flank shows
             _, both, walked = tracks.update(flank[:, :2], flank[:, 2], 0.2 * step)
         self.assertEqual(len(tracks.items), 1)
         self.assertGreater(both['width'], 0.6)
         self.assertFalse(walked)
-        self.assertEqual(detector.classify(both, walked), 'box')
+        self.assertEqual(detector.classify(both, walked), 'obstacle')
 
     def test_something_that_leaves_where_it_was_has_walked(self):
         tracks = detector.Tracks()
@@ -120,10 +119,10 @@ class Remembering(unittest.TestCase):
         self.assertTrue(tracks.alive(key, True))
         self.assertTrue(tracks.alive(key, False))          # and it stays alive
 
-    def test_by_motion_alone_a_still_person_shape_is_unknown(self):
+    def test_by_motion_alone_a_still_person_shape_is_an_obstacle(self):
         person = np.vstack([side(.22, .2, 1.6), disc(.12, 1.7, 60)])
         shape = detector.measure(person[:, :2], person[:, 2])
-        self.assertEqual(detector.classify(shape, False, 'motion'), 'unknown')
+        self.assertEqual(detector.classify(shape, False, 'motion'), 'obstacle')
         self.assertEqual(detector.classify(shape, True, 'motion'), 'person')
         self.assertEqual(detector.classify(shape, False, 'both'), 'person')
 
@@ -133,7 +132,7 @@ class Remembering(unittest.TestCase):
         for offset in (3., 0.8):                           # one in plain view, one right beside the robot
             there = box + [offset, 0., 0.]
             key, _, _ = tracks.update(there[:, :2], there[:, 2], 0.)
-            tracks.items[key]['kind'] = 'box'
+            tracks.items[key]['kind'] = 'obstacle'
         tracks.forget(2., sensor=np.array([0., 0.]))
         self.assertEqual(len(tracks.items), 1)
         self.assertLess(list(tracks.items.values())[0]['shape']['centre'][0], 1.2)

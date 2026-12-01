@@ -32,8 +32,8 @@ nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目�
              --rate N 让简化仿真以 N 倍速运行。结果要回到完整仿真里确认。
 
 nav 的参数，所有场景都能用：
-  --detector             启动雷达物体识别（人、挡板、圆桌、箱子），行为树据此决定等待还是放弃
-  --truth-objects        不用雷达识别，由仿真器直接给出 6 米内人和物体的类别与位置（对照用）
+  --detector             用雷达分辨挡路的是人还是别的东西，行为树据此决定等待还是放弃
+  --truth-objects        不用雷达识别，由仿真器直接给出 6 米内的人和其他物体的位置（对照用）
   --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下。
                          视频从机器人出发前一秒开始
   --title 文字           视频左上角的小标题（默认是场景名和人物组名）
@@ -263,7 +263,7 @@ run_navigation() {
             "initial_x:=$initial_x" "initial_y:=$initial_y" "initial_z:=$initial_z" "initial_yaw:=$initial_yaw"
         wait_ready localized --frame base_footprint --seconds 75
         stand_up
-        # Names what the lidar sees that is not on the map (person, panel, table, box).
+        # Tells people from other things among what the lidar sees and the map does not have.
         [[ -z "$detector" ]] || start_bg detector "$sim/start.sh" detector --map-dir "$map_dir"
     fi
     local profile_arg=()

@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Tell what the things are that the lidar sees and the map does not have.
+"""Tell people from other things among what the lidar sees and the map does not have.
 
 Used in the simulation only; the real robot does not need to recognise people.
 
 Each lidar cloud is put into the map frame. Points on the floor, above head height
 or on something the map already shows are dropped. What is left is grouped into
-objects, and each object is named from its shape:
+objects, and each object is named:
 
-  person   narrow and tall, or anything that has walked off
-  panel    thin and long
-  table    round when seen from above, table height
-  box      anything else of furniture size
-  unknown  too big or too odd to name; treated like a box by the behavior tree
+  person    narrow and tall, or anything that has walked off
+  obstacle  everything else
 
 The result goes out on /g1/objects, which is what the behavior tree reads.
 
@@ -61,14 +58,13 @@ MEMORY = 15.0        # seconds an object is remembered after it was last seen
 
 
 def measure(xy, height):
-    """Length, width, height and roundness of one object from its points.
+    """Length, width and height of one object from its points.
 
     Length and width are the sides of the smallest rectangle that holds the object's
-    outline, whichever way the object is turned. Roundness is the area of the outline
-    divided by the area of that rectangle: about 0.79 for a disc and 1.0 for a rectangle.
+    outline, whichever way the object is turned.
     """
     centre = xy.mean(axis=0)
-    length, width, fill = float(np.ptp(xy, axis=0).max()), 0.0, 1.0
+    length, width = float(np.ptp(xy, axis=0).max()), 0.0
     try:
         hull = ConvexHull(xy)
         outline = xy[hull.vertices]
@@ -83,32 +79,26 @@ def measure(xy, height):
             if best is None or extent[0] * extent[1] < best[0] * best[1]:
                 best = extent
         length, width = sorted(map(float, best), reverse=True)
-        fill = float(hull.volume / max(length * width, 1e-6))
     except (QhullError, TypeError, ValueError):
         pass          # too few points, or all in a line: keep the plain extent
-    return dict(centre=centre, length=length, width=width,
-                height=float(np.percentile(height, 95)), fill=fill)
+    return dict(centre=centre, length=length, width=width, height=float(np.percentile(height, 95)))
 
 
 def classify(shape, moved=False, person_by='both'):
-    """Name an object from its measured shape. Sizes in metres.
+    """'person' or 'obstacle', from an object's measured shape. Sizes in metres.
 
     `person_by` says what makes a person: 'shape', 'motion' or 'both'.
     """
-    length, width, height, fill = shape['length'], shape['width'], shape['height'], shape['fill']
+    length, width, height = shape['length'], shape['width'], shape['height']
     if moved and person_by != 'shape':
         return 'person'
-    if person_by == 'motion' and length <= 0.65 and height >= 1.3:
-        return 'unknown'         # looks like a person, but has not moved yet
+    if person_by == 'motion':
+        return 'obstacle'        # even if it looks like a person: it has not moved yet
     if width <= 0.15 and length >= 0.5:
-        return 'panel'
+        return 'obstacle'        # thin and long: a board on edge, however tall
     if length <= 0.65 and height >= 1.3:
         return 'person'
-    if length > 1.6:
-        return 'unknown'
-    if 0.6 <= length <= 1.3 and width >= 0.7 * length and 0.70 <= fill < 0.89 and 0.5 <= height <= 1.0:
-        return 'table'
-    return 'box'
+    return 'obstacle'
 
 
 def group(xy, height):
