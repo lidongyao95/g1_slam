@@ -114,6 +114,4 @@ Open3D 的来历：Ubuntu 20.04 的软件源里没有 PC2 需要的 0.14.1 版�
 1. PC2 上已经有：什么都不做。
 2. 没有：你的电脑从本仓库的 GitHub Release 下载预编译包（约定见 `robot/config/open3d.conf`），核对校验值后传到 PC2 解开。下载一次后留在你电脑的 `.deps/cache/` 里。
 
-预编译包只需发布一次：在一台 Open3D 能用的 PC2 接着网线时，运行 `./g1_slam robot deploy pack-open3d`，再按它最后的提示提交校验值。
-
 登录到 PC2 上想重新编译时，在 `~/ldy/g1_slam` 里运行 `./g1_slam setup`，效果和在你的电脑上运行 `./g1_slam robot deploy build` 相同。
