@@ -180,7 +180,7 @@ class RosAccessTests(unittest.TestCase):
                   (4, 'string_value', 'nav2_costmap_2d::ObstacleLayer'),
                   (4, 'string_value', 'nav2_costmap_2d::InflationLayer'),
                   (4, 'string_value', 'map'), (4, 'string_value', 'body'),
-                  (3, 'double_value', .6), (3, 'double_value', .15), (3, 'double_value', 1.8),
+                  (3, 'double_value', .5), (3, 'double_value', .15), (3, 'double_value', 1.8),
                   (3, 'double_value', 8.), (3, 'double_value', 8.),
                   (1, 'bool_value', True), (1, 'bool_value', False),
                   (4, 'string_value', CLEARING_TOPIC), (1, 'bool_value', False),

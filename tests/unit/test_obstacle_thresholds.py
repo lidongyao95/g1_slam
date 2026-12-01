@@ -167,7 +167,7 @@ class TransactionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'clear failed'):
             self.gate.configure(dict(neighbor_radius=.2,min_points=4,inflation_radius=.8))
         self.assertEqual(self.gate.thresholds,DEFAULT_THRESHOLDS)
-        self.assertEqual([e for e in self.events if e[0]=='inflate'],[('inflate',.8),('inflate',.6)])
+        self.assertEqual([e for e in self.events if e[0]=='inflate'],[('inflate',.8),('inflate',.5)])
         self.assertEqual(len([e for e in self.events if e[0]=='clear']),2)
         self.assertEqual(self.events[-1],('updated',True))
         self.assertIsNone(self.gate.state()['enabled'])

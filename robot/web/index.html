@@ -72,8 +72,8 @@ input[type="range"]:disabled { opacity: .4; cursor: default }
 </div>
 <div>
 <label class="threshold-row" for="inflationRadius">障碍膨胀距离 <span id="inflationRadiusValue" class="threshold-value">—</span></label>
-<input id="inflationRadius" type="range" min="0" max="1.50" step="0.01" value="0.60" disabled aria-describedby="inflationHelp">
-<p id="inflationHelp">扩大静态与实时障碍周围的代价区域；实际绕行距离还受机器人轮廓影响。</p>
+<input id="inflationRadius" type="range" min="0" max="1.50" step="0.01" value="0.50" disabled aria-describedby="inflationHelp">
+<p id="inflationHelp">障碍周围这个距离以内的地方，路径会尽量避开。两块挡板的间隔小于它的两倍时，路径会绕开这个口子；想让机器人从更窄的口子过，就调小。间隔不到约 0.9 米的口子机器人过不去，调小也不会走。</p>
 </div>
 </div>
 <p id="thresholdStatus" aria-live="polite">等待后端阈值。拖动预览，松手后应用。</p>

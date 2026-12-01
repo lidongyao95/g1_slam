@@ -14,7 +14,7 @@ STATE_SERVICE = '/g1/planning_obstacles/get_state'
 SET_SERVICE = '/g1/planning_obstacles/set_enabled'
 THRESHOLD_SERVICE = '/g1/planning_obstacles/set_thresholds'
 CLEARING_TOPIC = '/g1/planning_obstacles/clearing_cloud'
-DEFAULT_THRESHOLDS = dict(neighbor_radius=0.15, min_points=1, inflation_radius=0.6)
+DEFAULT_THRESHOLDS = dict(neighbor_radius=0.15, min_points=1, inflation_radius=0.5)
 
 
 def validate_thresholds(values):
