@@ -55,9 +55,12 @@ fi
 
 echo "[1/4] Initialize source submodules"
 if [[ -d .git ]]; then
-    git submodule sync --recursive
-    git submodule update --init --recursive
-    git submodule status --recursive
+    # The robot computer needs neither the simulator nor the simulated controller's sources.
+    submodules=()
+    [[ "$ARCH" == x86_64 ]] || submodules=(.deps/src/Livox-SDK2 .deps/src/livox_ros_driver2 .deps/src/unitree_sdk2)
+    git submodule sync --recursive ${submodules[@]+"${submodules[@]}"}
+    git submodule update --init --recursive ${submodules[@]+"${submodules[@]}"}
+    git submodule status --recursive ${submodules[@]+"${submodules[@]}"}
 else
     echo "No .git directory (copied tree); using the submodule sources already present"
 fi
