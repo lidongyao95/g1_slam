@@ -87,13 +87,25 @@ nav_graph_empty || fail "已有 Nav2 在运行；先结束上一次导航"
 if probe localized --seconds 3 >/dev/null 2>&1; then
     say "定位已在运行，直接使用。"
 else
-    say "正在定位：保持机器人静止。进度见 $run_dir/localization.log"
+    say "正在定位：保持机器人静止，通常一分钟左右，最长等 260 秒。"
     start_bg localization "$repo/robot/localize.sh" localize --map "$map_dir/map.ply" "${search[@]}"
+    # Localization takes minutes and its steps are only in its log; its own progress lines are
+    # shown here so that a slow start does not look like a hang.
+    tail --pid=$$ -n +1 -F "$run_dir/localization.log" 2>/dev/null 7>&- |
+        grep --line-buffered -F '[robot-localize]' >&2 7>&- &
+    progress=$!
+    started=$SECONDS
     deadline=$((SECONDS + 260))
+    next_report=$((SECONDS + 30))
     until probe localized --seconds 5 >/dev/null 2>&1; do
         assert_running
         ((SECONDS < deadline)) || fail "定位超时，查看 localization.log"
+        if ((SECONDS >= next_report)); then
+            say "仍在定位，已等 $((SECONDS - started)) 秒"
+            next_report=$((SECONDS + 30))
+        fi
     done
+    kill "$progress" 2>/dev/null || true
     say "定位完成。"
 fi
 wait_ready lio --seconds 12
