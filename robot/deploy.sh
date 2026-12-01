@@ -31,7 +31,7 @@ command -v ssh >/dev/null || { echo '错误：需要 ssh。' >&2; exit 1; }
 log_dir="${G1_SETUP_LOG_DIR:-${TMPDIR:-/tmp}/g1-pc2-setup}"
 mkdir -p "$log_dir"
 log_file=$(mktemp "$log_dir/check-$(date +%Y%m%d-%H%M%S)-XXXXXX")
-echo "第一步：通过有线地址 $PC2_HOST 检查 PC2，代码目录 ~/$remote_repo。"
+echo "第一步：通过有线地址 $PC2_HOST 检查 PC2，代码目录 ~/${remote_repo}。"
 echo "日志：$log_file"
 if ssh -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
   "$PC2_HOST" "bash -s -- '$remote_repo' '$pc2_ip'" <<'REMOTE' 2>&1 | tee -a "$log_file"

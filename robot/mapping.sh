@@ -65,7 +65,7 @@ case "$mode" in
         lock_run "real-lio-$ROS_DOMAIN_ID"
         ros_packages fast_lio ros2bag livox_ros_driver2
         for output in "$G1_DATA/bags/$name" "$G1_DATA/maps/$name.pcd" "$G1_DATA/maps/$name" "$G1_DATA/records/$name"; do
-            [[ ! -e "$output" && ! -L "$output" ]] || fail "地图名 $name 已经用过（$output）；换一个名字"
+            [[ ! -e "$output" && ! -L "$output" ]] || fail "地图名 $name 已经用过（${output}）；换一个名字"
         done
         probe free --topic /Odometry_loc --topic /cloud_registered_body_1 ||
             fail "FAST-LIO 已在运行；先结束正在运行的定位或建图"

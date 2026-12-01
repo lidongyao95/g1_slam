@@ -30,7 +30,7 @@ else
     /usr/bin/python3 -c 'import numpy, cv2; from scipy.spatial import cKDTree' ||
         fail "系统 Python 缺少依赖：sudo apt install python3-numpy python3-scipy python3-opencv"
     for tool in g1_navigation_sdk g1_fsm; do
-        [[ -x "$G1_DATA/bin/$tool" ]] || fail "缺少 $G1_DATA/bin/$tool；运行 bash robot/sdk/build.sh"
+        [[ -x "$G1_DATA/bin/$tool" ]] || fail "缺少 $G1_DATA/bin/${tool}；运行 bash robot/sdk/build.sh"
     done
     say "PC2 环境检查通过。下一步：./g1_slam robot map 地图名"
 fi

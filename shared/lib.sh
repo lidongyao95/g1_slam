@@ -112,7 +112,7 @@ assert_running() {
         if ! kill -0 "$pid" 2>/dev/null; then
             status=0
             wait "$pid" || status=$?
-            fail "${labels[$index]} 已退出（$status），查看 $run_dir/${labels[$index]}.log"
+            fail "${labels[$index]} 已退出（${status}），查看 $run_dir/${labels[$index]}.log"
         fi
     done
 }

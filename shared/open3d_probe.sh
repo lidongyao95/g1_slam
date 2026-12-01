@@ -149,7 +149,7 @@ if [ ${#missing[@]} -gt 0 ]; then
         if [ "$mode" = fix ]; then
             tmp=$(mktemp -d)
             trap 'rm -rf -- "$tmp"' EXIT
-            info "解包到 $runtime_dir（免 root）："
+            info "解包到 ${runtime_dir}（免 root）："
             (cd "$tmp" && apt-get download "${packages[@]}") || {
                 info "apt-get download 失败；检查网络与软件源。"
                 exit 1

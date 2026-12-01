@@ -55,7 +55,7 @@ run_dir=$(mktemp -d "$builds/pc2-$(date +%Y%m%d-%H%M%S)-XXXXXX")
 nohup bash "$0" --worker "$run_dir" > "$run_dir/build.log" 2>&1 < /dev/null &
 pid=$!
 printf '%s\n' "$pid" > "$run_dir/pid"
-echo "后台构建 PID=$pid，日志=$run_dir/build.log"
+echo "后台构建 PID=${pid}，日志=$run_dir/build.log"
 # Check completion every second; report process, byte growth and package state every 25s.
 previous=0
 next_report=0
@@ -63,7 +63,7 @@ while :; do
   if [[ -f "$run_dir/status" ]]; then
     cat "$run_dir/build.log"
     result=$(cat "$run_dir/status")
-    echo "构建/自检终态：exit=$result，证据目录=$run_dir"
+    echo "构建/自检终态：exit=${result}，证据目录=$run_dir"
     if ((result != 0)); then
       grep -nE 'error:|CMake Error|No rule to make target|undefined reference|Failed|Missing|not found' "$run_dir/build.log" || true
     fi

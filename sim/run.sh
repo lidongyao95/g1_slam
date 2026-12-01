@@ -116,7 +116,7 @@ resolve_scene() {
         if [[ "$stage" == nav && -d "$map_dir" ]]; then scene=$(scene_tool scene "$map_dir"); else scene=room; fi
     fi
     local pose
-    pose=$(scene_tool start "$scene") || usage_error "没有场景 $scene；可选：$(scene_tool list)"
+    pose=$(scene_tool start "$scene") || usage_error "没有场景 ${scene}；可选：$(scene_tool list)"
     read -r scene_x scene_y scene_yaw <<<"$pose"
     # Refuse what this scene does not offer before anything is started.
     local -a wanted=()

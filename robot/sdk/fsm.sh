@@ -8,6 +8,6 @@ case "${1:-}" in
 esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 tool="${G1_DATA:-$(dirname -- "$repo")/g1_real_data}/bin/g1_fsm"
-[[ -x "$tool" ]] || { echo "缺少 $tool；运行 bash robot/sdk/build.sh"; exit 1; }
+[[ -x "$tool" ]] || { echo "缺少 ${tool}；运行 bash robot/sdk/build.sh"; exit 1; }
 # The SDK ships its own DDS library; ROS's copy must not be on the library path.
 exec env -u LD_LIBRARY_PATH "$tool" "${G1_ROBOT_INTERFACE:-eth0}" "$@"

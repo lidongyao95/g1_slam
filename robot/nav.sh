@@ -52,7 +52,7 @@ ground_z=0.0
 if [[ "$mode" == real ]]; then
     ros_packages nav2_controller nav2_bt_navigator
     [[ -x "$sdk" ]] || fail "缺少导航 SDK；先运行 bash robot/sdk/build.sh"
-    [[ -d "/sys/class/net/$interface" ]] || fail "机器人网口不存在：$interface；可用 G1_ROBOT_INTERFACE 指定"
+    [[ -d "/sys/class/net/$interface" ]] || fail "机器人网口不存在：${interface}；可用 G1_ROBOT_INTERFACE 指定"
     ground_z=$(/usr/bin/python3 - "$map" <<'FLOOR'
 import json, math, sys
 from pathlib import Path
