@@ -158,7 +158,7 @@ def main():
             return 1
         print('所列进程已退出')
         return 0
-    print(f'停止旧会话：python3 shared/processes.py --stop --scope {args.scope} --domain {args.domain}')
+    print(f'停止旧会话：./g1_slam stop --domain {args.domain}')
     return 3 if args.check else 0
 
 
