@@ -108,6 +108,19 @@ for line in sys.stdin:
             sdk.assert_not_called()
         handle.cancel_goal_async.assert_called()
 
+    def test_sent_velocity_follows_the_controller_without_its_jitter(self):
+        # A turning speed that alternates every send, as recorded on the robot.
+        sent, steps = (0., 0., 0.), []
+        for index in range(60):
+            previous, sent = sent, navigation.smoothed(sent, (.2, 0., .30 if index % 2 else .05), .054)
+            steps.append(abs(sent[2]-previous[2]))
+        self.assertLess(max(steps[20:]), .05)
+        self.assertAlmostEqual(sent[2], .175, delta=.03)
+        self.assertAlmostEqual(sent[0], .2, delta=.01)
+        # A stop reaches the robot within half a second and ends at exactly zero.
+        for _ in range(9): sent = navigation.smoothed(sent, (0., 0., 0.), .054)
+        self.assertEqual(sent, (0., 0., 0.))
+
     def test_no_sdk_start_when_navigation_disabled_or_health_missing(self):
         for disabled in (True,False):
             self.session.enabled=not disabled

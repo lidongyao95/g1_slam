@@ -17,6 +17,27 @@ from rclpy.time import Time
 from std_msgs.msg import Bool
 
 
+# The robot stops when the web page has been silent for this long. A wireless link to the
+# robot stalls for a second or two now and then, which a shorter lease took for a lost page.
+WEB_LEASE = 5.
+# The controller reads the position of the lidar, which sways with every step, and answers each
+# sway with a different turning speed. The robot gets the commands averaged over about this long.
+SMOOTHING = .3
+
+
+def smoothed(previous, target, dt, time_constant=SMOOTHING):
+    """The velocity to send: the last one moved toward the controller's.
+
+    A stop is followed three times as fast, yet not at once: the controller also puts out a
+    single zero now and then in the middle of a turn. Cancelling does not come through here;
+    it tells the robot to stop directly.
+    """
+    if not any(target): time_constant /= 3.
+    blend = 1.-math.exp(-max(dt, 0.)/time_constant)
+    values = tuple(p+(t-p)*blend for p, t in zip(previous, target))
+    return tuple(0. if abs(v) < .005 and not t else v for v, t in zip(values, target))
+
+
 class SdkTransport:
     def __init__(self, executable, interface):
         env = os.environ.copy()
@@ -90,8 +111,8 @@ class SdkTransport:
 class ControlTrace:
     """One line per velocity sent to the robot, for looking into uneven walking afterwards.
 
-    Columns: seconds since the trace began; the velocity sent (forward, sideways, turning); how
-    old the controller's command was; how long the SDK took to accept it; where the robot stood
+    Columns: seconds since the trace began; the velocity sent (forward, sideways, turning) and
+    the one the controller wanted, before smoothing; how old the controller's command was; how long the SDK took to accept it; where the robot stood
     on the map and how old that position was. A trace that cannot be written is skipped.
     """
     def __init__(self, node):
@@ -100,7 +121,7 @@ class ControlTrace:
             folder = os.environ.get('ROS_LOG_DIR')
             if folder:
                 self.file = open(Path(folder).parent/time.strftime('control-%H%M%S.csv'), 'w', buffering=1)
-                self.file.write('t,vx,vy,wz,command_age,sdk_seconds,x,y,yaw,pose_age\n')
+                self.file.write('t,vx,vy,wz,wanted_vx,wanted_vy,wanted_wz,command_age,sdk_seconds,x,y,yaw,pose_age\n')
         except OSError:
             self.file = None
 
@@ -117,8 +138,8 @@ class ControlTrace:
     def add(self, values, command_age, sdk_seconds):
         if not self.file: return
         try:
-            self.file.write(f'{time.monotonic()-self.start:.3f},{values[0]:.3f},{values[1]:.3f},{values[2]:.3f},'
-                            f'{command_age:.3f},{sdk_seconds:.3f},{self.pose()}\n')
+            self.file.write(f'{time.monotonic()-self.start:.3f},'+','.join(f'{v:.3f}' for v in values)+
+                            f',{command_age:.3f},{sdk_seconds:.3f},{self.pose()}\n')
         except (OSError, ValueError):
             self.file = None
 
@@ -184,7 +205,7 @@ class NavigationSession:
         with self.lock:
             if not self.token or not secrets.compare_digest(str(token), self.token):
                 raise ValueError('导航会话已失效')
-            self.deadline = time.monotonic()+2.
+            self.deadline = time.monotonic()+WEB_LEASE
 
     def start(self, goal, wait_for):
         ready = self.state()
@@ -218,7 +239,7 @@ class NavigationSession:
                 if self.token != token:
                     transport.close(); raise RuntimeError('启动已取消')
                 self.transport = transport
-                self.deadline = time.monotonic()+2.
+                self.deadline = time.monotonic()+WEB_LEASE
                 self.phase, self.message = 'running', '实机导航执行中'
             handle.get_result_async().add_done_callback(lambda result: self.finished(token, result))
             threading.Thread(target=self.worker, args=(token,), daemon=True).start()
@@ -240,6 +261,7 @@ class NavigationSession:
     def worker(self, token):
         first_command_deadline = time.monotonic()+2.
         trace = ControlTrace(self.node)
+        sent_values, sent_time = (0., 0., 0.), time.monotonic()
         try:
             while self.token == token:
                 if time.monotonic() > self.deadline: raise RuntimeError('网页连接超时，已停止导航')
@@ -254,8 +276,9 @@ class NavigationSession:
                     command_age = time.monotonic()-stamp
                     if command_age > .35: raise RuntimeError('导航速度超时')
                 sent = time.monotonic()
-                transport.send('V '+' '.join(f'{v:.6f}' for v in values))
-                trace.add(values, command_age, time.monotonic()-sent)
+                sent_values, sent_time = smoothed(sent_values, values, sent-sent_time), sent
+                transport.send('V '+' '.join(f'{v:.6f}' for v in sent_values))
+                trace.add(sent_values+tuple(values), command_age, time.monotonic()-sent)
                 time.sleep(.05)
         except Exception as error:
             if self.token == token: self.cancel(str(error), phase='failed')

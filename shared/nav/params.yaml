@@ -86,20 +86,23 @@ controller_server:
     FollowPath:
       plugin: dwb_core::DWBLocalPlanner
       debug_trajectory_details: true
+      # The speeds the real robot walks at; robot/sdk/navigation.cpp refuses anything above them.
+      # At half these the robot crept, and in the simulated maze it took twice as long and
+      # brushed a wall in two runs of four; at these it arrived untouched four times of four.
       min_vel_x: 0.0
       min_vel_y: 0.0
-      max_vel_x: 0.2
+      max_vel_x: 0.4
       max_vel_y: 0.0
-      max_vel_theta: 0.3
+      max_vel_theta: 0.6
       min_speed_xy: 0.0
-      max_speed_xy: 0.2
+      max_speed_xy: 0.4
       min_speed_theta: 0.0
-      acc_lim_x: 0.25
+      acc_lim_x: 0.5
       acc_lim_y: 0.0
-      acc_lim_theta: 0.4
-      decel_lim_x: -0.25
+      acc_lim_theta: 1.2
+      decel_lim_x: -0.5
       decel_lim_y: 0.0
-      decel_lim_theta: -0.4
+      decel_lim_theta: -1.2
       vx_samples: 20
       vy_samples: 5
       vtheta_samples: 15

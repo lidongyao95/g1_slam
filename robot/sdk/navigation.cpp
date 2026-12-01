@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
                     std::istringstream input(line); std::string verb,extra;float x,y,w;
                     if(!armed || !(input>>verb>>x>>y>>w) || verb!="V" || (input>>extra) ||
                        !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(w)||
-                       std::abs(x)>.201f||std::abs(y)>.201f||std::abs(w)>.301f) {
+                       std::abs(x)>.401f||std::abs(y)>.201f||std::abs(w)>.601f) {
                         stop();std::cout<<"REJECTED COMMAND"<<std::endl;return 2;
                     }
                     if(!permitted()) {std::cout<<"REVOKED"<<std::endl;return 4;}
