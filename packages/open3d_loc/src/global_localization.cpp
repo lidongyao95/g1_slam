@@ -799,7 +799,11 @@ void GloabalLocalization::LocalizationInitialize()
         }
     }
 
-    open3d::utility::LogInfo("\n\n\nlocalization initialize success!!!!\n\n\n");
+    // The loop also ends when the node is shut down before the scan ever matched the map.
+    if (count_success >= 2)
+    {
+        open3d::utility::LogInfo("\n\n\nlocalization initialize success!!!!\n\n\n");
+    }
 }
 void GloabalLocalization::Localization()
 {

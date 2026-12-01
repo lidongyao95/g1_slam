@@ -87,6 +87,49 @@ class SdkTransport:
             return ok
 
 
+class ControlTrace:
+    """One line per velocity sent to the robot, for looking into uneven walking afterwards.
+
+    Columns: seconds since the trace began; the velocity sent (forward, sideways, turning); how
+    old the controller's command was; how long the SDK took to accept it; where the robot stood
+    on the map and how old that position was. A trace that cannot be written is skipped.
+    """
+    def __init__(self, node):
+        self.node, self.file, self.start = node, None, time.monotonic()
+        try:
+            folder = os.environ.get('ROS_LOG_DIR')
+            if folder:
+                self.file = open(Path(folder).parent/time.strftime('control-%H%M%S.csv'), 'w', buffering=1)
+                self.file.write('t,vx,vy,wz,command_age,sdk_seconds,x,y,yaw,pose_age\n')
+        except OSError:
+            self.file = None
+
+    def pose(self):
+        try:
+            transform = self.node.tf.buffer.lookup_transform('map', self.node.robot_frame, Time())
+            stamp, q, p = transform.header.stamp, transform.transform.rotation, transform.transform.translation
+            age = (self.node.get_clock().now().nanoseconds-(stamp.sec*10**9+stamp.nanosec))/1e9
+            yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
+            return f'{p.x:.3f},{p.y:.3f},{yaw:.4f},{age:.3f}'
+        except Exception:
+            return ',,,'
+
+    def add(self, values, command_age, sdk_seconds):
+        if not self.file: return
+        try:
+            self.file.write(f'{time.monotonic()-self.start:.3f},{values[0]:.3f},{values[1]:.3f},{values[2]:.3f},'
+                            f'{command_age:.3f},{sdk_seconds:.3f},{self.pose()}\n')
+        except (OSError, ValueError):
+            self.file = None
+
+    def close(self):
+        try:
+            if self.file: self.file.close()
+        except OSError:
+            pass
+        self.file = None
+
+
 class NavigationSession:
     def __init__(self, node, enabled=False, executable='', interface='eth0'):
         self.node, self.enabled = node, enabled
@@ -196,24 +239,33 @@ class NavigationSession:
 
     def worker(self, token):
         first_command_deadline = time.monotonic()+2.
+        trace = ControlTrace(self.node)
         try:
             while self.token == token:
                 if time.monotonic() > self.deadline: raise RuntimeError('网页连接超时，已停止导航')
                 if not self.healthy(): raise RuntimeError('定位失效，已停止导航')
                 with self.lock: velocity, transport = self.velocity, self.transport
+                command_age = 0.
                 if velocity is None:
                     if time.monotonic() > first_command_deadline: raise RuntimeError('控制器未输出速度')
                     values = (0., 0., 0.)
                 else:
                     values, stamp = velocity
-                    if time.monotonic()-stamp > .35: raise RuntimeError('导航速度超时')
+                    command_age = time.monotonic()-stamp
+                    if command_age > .35: raise RuntimeError('导航速度超时')
+                sent = time.monotonic()
                 transport.send('V '+' '.join(f'{v:.6f}' for v in values))
+                trace.add(values, command_age, time.monotonic()-sent)
                 time.sleep(.05)
         except Exception as error:
             if self.token == token: self.cancel(str(error), phase='failed')
+        finally:
+            trace.close()
 
     def cancel(self, message='已取消导航', phase='stopped'):
         with self.lock:
+            # The reason a run ended is otherwise only on the web page.
+            if self.token: self.node.get_logger().info(f'实机导航结束：{message}')
             self.token = None
             transport, handle = self.transport, self.handle
             self.transport, self.handle = None, None

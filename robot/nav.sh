@@ -113,7 +113,7 @@ wait_ready localized --seconds 12
 start_bg nav2 ros2 launch "$repo/shared/nav/navigation.launch.py" \
     "repo:=$repo" "map_yaml:=$map" "mode:=$mode" "ground_z:=$ground_z" use_sim_time:=false robot_frame:=body rviz:=false
 wait_ready nav "${args[@]}" --seconds 55
-start_bg web /usr/bin/python3 "$repo/robot/web/server.py" --port "$port" --robot-frame body "${web_args[@]}"
+start_bg web /usr/bin/python3 -u "$repo/robot/web/server.py" --port "$port" --robot-frame body "${web_args[@]}"
 url="http://127.0.0.1:$port"
 if ! /usr/bin/python3 - "$url" <<'PY'
 import json

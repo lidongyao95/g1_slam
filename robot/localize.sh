@@ -123,7 +123,12 @@ start_bg open3d ros2 launch "$repo/shared/localization.launch.py" \
     "repo:=$repo" "map_ply:=$map" real_robot:=true start_lio:=false use_sim_time:=false \
     "initial_x:=${initial[0]}" "initial_y:=${initial[1]}" "initial_z:=${initial[2]}" \
     "initial_roll:=${initial[3]}" "initial_pitch:=${initial[4]}" "initial_yaw:=${initial[5]}"
-wait_ready localized --seconds 75 ||
-    fail "定位没有成功。确认机器人站在建图时的出发点、朝向相同；不在起点时加 --search"
+if ! probe localized --seconds 75 2>&1 | tee "$run_dir/probe-localized.log"; then
+    assert_running
+    # The node prints how much of the current scan lies on the map; it must exceed 0.5.
+    score=$(grep -o 'eva fitness: [0-9.]*' "$run_dir/open3d.log" | tail -1 | cut -d' ' -f3 || true)
+    fail "定位没有成功：当前扫描和地图的吻合度是 ${score:-未知}，要超过 0.5。确认机器人站在建图时的出发点、朝向相同，周围没有人和建图时没有的东西；不在起点时加 --search"
+fi
+assert_running
 say "定位成功，map → body 持续更新。"
 session_wait
