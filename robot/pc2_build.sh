@@ -26,27 +26,13 @@ verify_install() {
     echo "动态库检查通过：$binary"
   done
 }
-# The ARM Open3D was installed by hand inside one checkout. A checkout under another name takes a
-# copy of it; a link would be removed by the next sync.
-adopt_open3d() {
-  local config=open3d141/lib/cmake/Open3D/Open3DConfig.cmake candidate found=
-  [[ -f .deps/arm-open3d/$config ]] && return 0
-  while IFS= read -r candidate; do
-    [[ -f "$candidate/$config" ]] && { found=$candidate; break; }
-  done < <(find "$HOME" -maxdepth 6 -type d -path '*/.deps/arm-open3d' -not -path "$repo/*" 2>/dev/null)
-  if [[ -z "$found" ]]; then
-    echo '错误：这台 PC2 上没有 ARM 版 Open3D 0.14.1。'
-    echo '在开发电脑上运行 ./g1_slam robot deploy all，它会把预编译包传过来；见 docs/setup.md“全新的 PC2”。'
-    return 1
-  fi
-  echo "本仓库还没有 Open3D，从 $found 拷贝一份。"
-  rm -rf .deps/arm-open3d.new
-  mkdir -p .deps && cp -a "$found" .deps/arm-open3d.new && mv .deps/arm-open3d.new .deps/arm-open3d
+# The ARM Open3D is a prebuilt one that the development computer sends during sync.
+have_open3d() {
+  [[ -f .deps/arm-open3d/open3d141/lib/cmake/Open3D/Open3DConfig.cmake ]] && return 0
+  echo '错误：这台 PC2 上没有 ARM 版 Open3D 0.14.1。'
+  echo '在开发电脑上运行 ./g1_slam robot deploy all，它会把预编译包传过来；见 docs/setup.md“全新的 PC2”。'
+  return 1
 }
-if [[ "${1:-}" == --adopt-open3d ]]; then
-  adopt_open3d
-  exit
-fi
 if [[ "${1:-}" == --worker ]]; then
   run_dir=$2
   set +e
@@ -57,7 +43,7 @@ if [[ "${1:-}" == --worker ]]; then
     result=$?
   fi
   if ((result == 0)); then
-    adopt_open3d
+    have_open3d
     result=$?
   fi
   if ((result == 0)); then

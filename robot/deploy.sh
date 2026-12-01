@@ -170,8 +170,8 @@ fetch_bundle() {
 
 if [[ "$action" == pack-open3d ]]; then
   echo '第四步：把 PC2 上的 Open3D 打包取回' | tee -a "$log_file"
-  ssh -o ConnectTimeout=6 "$PC2_HOST" "cd ~/'$remote_repo' && bash robot/pc2_build.sh --adopt-open3d" ||
-    { echo '错误：这台 PC2 上没有可打包的 Open3D。' >&2; exit 1; }
+  ssh -o ConnectTimeout=6 "$PC2_HOST" "test -f ~/'$remote_repo'/$open3d_config" ||
+    { echo "错误：这台 PC2 的 ~/$remote_repo/.deps/arm-open3d 里没有可打包的 Open3D。" >&2; exit 1; }
   mkdir -p "$(dirname -- "$bundle")"
   ssh -o ConnectTimeout=6 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
     "$PC2_HOST" "tar czf - -C ~/'$remote_repo'/.deps arm-open3d" > "$bundle.part"
@@ -246,8 +246,8 @@ if [[ "$action" == sync ]]; then
   fi
   echo "源码同步与内容校验完成。日志：$log_file" | tee -a "$log_file"
   echo '第六步：确认 PC2 上有 Open3D' | tee -a "$log_file"
-  if adopted=$(ssh -o ConnectTimeout=6 "$PC2_HOST" "cd ~/'$remote_repo' && bash robot/pc2_build.sh --adopt-open3d" 2>&1); then
-    echo "${adopted:-PC2 上已有 Open3D。}" | tee -a "$log_file"
+  if ssh -o ConnectTimeout=6 "$PC2_HOST" "test -f ~/'$remote_repo'/$open3d_config"; then
+    echo 'PC2 上已有 Open3D。' | tee -a "$log_file"
   elif [[ -z "$OPEN3D_SHA256" ]]; then
     echo '错误：PC2 上没有 Open3D，预编译包也还没有发布过。' >&2
     echo '在一台装好的 PC2 上运行一次 ./g1_slam robot deploy pack-open3d 发布它。' >&2

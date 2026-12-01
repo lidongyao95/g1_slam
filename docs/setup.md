@@ -109,11 +109,10 @@ ssh unitree@<无线地址>
 
 `deploy all` 会自己下载子模块源码，在 PC2 上编译 Livox SDK 和全部程序，并装上 Open3D。只有 **ROS 2 Foxy 和 Nav2** 要先在 PC2 上手工装好，见[PC2 部署记录](notes/g1_real_robot_slam_pc2_b300_guide.md)。
 
-Open3D 的来历：Ubuntu 20.04 的软件源里没有 PC2 需要的 0.14.1 版，所以用的是一份预编译包，装在 PC2 的 `~/ldy/g1_slam/.deps/arm-open3d/`。`deploy sync` 按下面的顺序找它：
+Open3D 的来历：Ubuntu 20.04 的软件源里没有 PC2 需要的 0.14.1 版，所以用的是一份预编译包，装在 PC2 的 `~/ldy/g1_slam/.deps/arm-open3d/`。`deploy sync` 这样处理它：
 
-1. PC2 上本仓库里已经有：什么都不做。
-2. PC2 主目录下别的仓库目录里有：拷一份过来。
-3. 都没有：你的电脑从本仓库的 GitHub Release 下载预编译包（约定见 `robot/config/open3d.conf`），核对校验值后传到 PC2 解开。下载一次后留在你电脑的 `.deps/cache/` 里。
+1. PC2 上已经有：什么都不做。
+2. 没有：你的电脑从本仓库的 GitHub Release 下载预编译包（约定见 `robot/config/open3d.conf`），核对校验值后传到 PC2 解开。下载一次后留在你电脑的 `.deps/cache/` 里。
 
 预编译包只需发布一次：在一台 Open3D 能用的 PC2 接着网线时，运行 `./g1_slam robot deploy pack-open3d`，再按它最后的提示提交校验值。
 
