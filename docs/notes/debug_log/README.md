@@ -15,6 +15,7 @@
 - [2026-11-24 05 Web 导航 lio 就绪失败定位](2026-11-24_web_navigation_lio_readiness.md)
 - [2026-11-24 G1 切换到 FSM 501 命令记录](2026-11-24_fsm_501_switch.md)
 - [2026-11-25 石膏场景导航踉跄与雷达求交耗时](2026-11-25_plaster_scene_gait_timing.md)
+- [2026-12-02 学生在共用服务器上配置仿真环境的踩坑记录](2026-12-02_sim_setup_on_shared_server.md)
 - [当前验证状态](../README.md)
 - [PC2 单机与 B300 部署指南](../g1_real_robot_slam_pc2_b300_guide.md)
 

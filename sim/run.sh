@@ -34,10 +34,14 @@ nav：启动后在 RViz 里用 Nav2 Goal 点目标；--goal 直接发一个目�
 nav 的参数，所有场景都能用：
   --detector             用雷达分辨挡路的是人还是别的东西，行为树据此决定等待还是放弃
   --truth-objects        不用雷达识别，由仿真器直接给出 6 米内的人和其他物体的位置（对照用）
-  --record               记录这次运行，结束后画成视频（和 --goal 一起用），保存在本次日志目录的 frames/ 下。
+  --record               记录这次运行（和 --goal 一起用），保存在本次日志目录的 frames/ 下。无窗口运行时
+                         结束后自动画成视频；开着窗口时不画，结束后手动运行
+                         .deps/venv/bin/python sim/recorder.py 日志目录/frames
                          视频从机器人出发前一秒开始
   --title 文字           视频左上角的小标题（默认是场景名和人物组名）
-  --profile 名称         导航配置：full（默认，全向 MPPI 控制器）或 base（与真机相同的基础配置）
+  --profile 名称         导航配置：full（默认：CentringController、完整行为树、近距离保护）
+                         或 base（只用真机的基础参数 params.yaml：DWB、0.4 m/s、不横移；
+                         行为树、膨胀半径和局部代价地图仍与真机不同）
   --params 文件          再叠加一份 YAML 参数，用来试参数而不改配置文件
   --start X Y            机器人起点（默认用场景的起点）
   --start-yaw RAD        机器人起始朝向

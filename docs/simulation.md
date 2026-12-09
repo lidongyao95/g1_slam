@@ -157,7 +157,7 @@ MuJoCo 和 RViz 的窗口要开在图形桌面上。通过远程桌面或 SSH �
 ./g1_slam sim nav --scene office --goal corridor --actors gallery --detector --record
 ```
 
-到达目标后，程序根据运行记录画出视频，保存在本次日志目录的 `frames/video.mp4`：跟随机器人的视角，右上角是俯视图。画面里：
+无窗口运行时（没有显示器，或加了 `--headless`），导航结束后程序根据运行记录画出视频，到达或失败都画，保存在本次日志目录的 `frames/video.mp4`。开着窗口运行时不会自动画，按 `Ctrl+C` 结束后手动运行 `.deps/venv/bin/python sim/recorder.py <日志目录>/frames`。视频是跟随机器人的视角，右上角是俯视图。画面里：
 
 - 灰色和棕色是建图时就有的墙和家具，红色是建图之后才出现的东西，蓝色是人；
 - 绿线是规划的路线，蓝线是走过的路线；

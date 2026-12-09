@@ -17,7 +17,8 @@ if [[ "$profile" == sim ]]; then
         [[ -s "$repo/$file" ]] || fail "缺少 ${file}；运行 ./g1_slam setup"
     done
     "$repo/.deps/venv/bin/python" -c 'import mujoco, rclpy' || fail "仿真 Python 环境不能导入 mujoco 或 rclpy"
-    /usr/bin/python3 -c 'import numpy, cv2' || fail "系统 Python 缺少 NumPy 或 OpenCV：sudo apt install python3-numpy python3-opencv"
+    /usr/bin/python3 -c 'import numpy, cv2, scipy.ndimage, pytest' ||
+        fail "系统 Python 缺少 NumPy、SciPy、OpenCV 或 pytest：sudo apt install python3-numpy python3-scipy python3-opencv python3-pytest"
     say "仿真环境检查通过。下一步：./g1_slam sim map"
 else
     log_session

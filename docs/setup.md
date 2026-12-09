@@ -4,14 +4,14 @@
 
 ## 一、仿真电脑
 
-需要一台 Ubuntu 22.04 的电脑（x86_64）。有没有显卡、有没有显示器都可以。
+需要一台 Ubuntu 22.04 的电脑（x86_64），有显卡和显示器。
 
 ### 1. 安装 ROS 2 Humble 和系统依赖
 
-把下面整段复制到终端运行：
+把下面整段复制到终端运行。电脑上已经有 ROS 也要运行，装过的包会跳过：
 
 ```bash
-sudo curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+sudo curl -fsSL https://mirrors.tuna.tsinghua.edu.cn/rosdistro/ros.key \
   -o /usr/share/keyrings/ros-archive-keyring.gpg
 echo "deb [arch=amd64 signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
 https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu jammy main" \
@@ -28,19 +28,19 @@ sudo apt install -y \
   libspirv-cross-c-shared0 libmeshoptimizer1d libtinyexr1d libastcenc1d
 ```
 
-这里用的是清华镜像。在国外可以把地址换成 `http://packages.ros.org/ros2/ubuntu`。
+这里用的是清华镜像。在国外可以把软件源的地址换成 `http://packages.ros.org/ros2/ubuntu`。
 
 ### 2. 下载代码并编译
 
 ```bash
-git clone https://github.com/lidongyao95/g1_slam.git
+git clone --depth 1 https://github.com/lidongyao95/g1_slam.git
 cd g1_slam
 ./g1_slam setup
 ```
 
-`setup` 会下载宇树的仿真模型和行走策略、编译控制器和 ROS 包，大约 10 分钟。最后一行显示“仿真环境检查通过”就装好了。
+`setup` 先检查第 1 步的依赖是否装全，然后下载宇树的仿真模型和行走策略（约 1 GB）、编译控制器和 ROS 包，大约 10 分钟。最后一行显示“仿真环境检查通过”就装好了。
 
-以后更新了代码，再运行一次 `./g1_slam setup` 即可。
+中途停下时，照提示处理后再运行一次，做完的部分不会重做。以后更新了代码，也是再运行一次 `./g1_slam setup`。
 
 ### 3. 验证
 
@@ -102,3 +102,16 @@ Open3D 的来历：Ubuntu 20.04 的软件源里没有 PC2 需要的 0.14.1 版�
 2. 没有：你的电脑从本仓库的 GitHub Release 下载预编译包（约定见 `robot/config/open3d.conf`），核对校验值后传到 PC2 解开。下载一次后留在你电脑的 `.deps/cache/` 里。
 
 登录到 PC2 上想重新编译时，在 `~/ldy/g1_slam` 里运行 `./g1_slam setup`，效果和在你的电脑上运行 `./g1_slam robot deploy build` 相同。
+
+## 三、问题排查
+
+`./g1_slam setup` 出错时先看最后几行的提示，照做后再运行一次。
+
+| 现象 | 处理 |
+| --- | --- |
+| 一开始列出“系统里缺少 N 个软件包” | 运行它给出的 `sudo apt install` 命令 |
+| `git clone` 或 `[1/4]` 长时间没有输出，或报 TLS、HTTP/2 错误 | 这台电脑访问 GitHub 不稳定，找管理员配置代理。再运行时会从没下完的那一份接着下载 |
+| 编译时找不到某个头文件或 `…Config.cmake` | 把第一部分第 1 步的整段命令再运行一次 |
+| 粘贴的命令前面多出 `^[[200~`、末尾多出 `~` | 在这个终端里运行一次 `printf '\e[?2004l'` 再粘贴，或者手敲 |
+
+以前碰到过的具体报错和原因见[调试记录](notes/debug_log/2026-12-02_sim_setup_on_shared_server.md)。
