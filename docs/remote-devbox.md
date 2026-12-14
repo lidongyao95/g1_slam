@@ -34,6 +34,10 @@ Relative paths are relative to `$DEVBOX_BASE`. Scripts run by `exec` see `$DEVBO
 ## Limits
 
 - Link speed is about 50 KB/s. Never transfer large files; send code only.
-- devbox cannot reach GitHub. The checkout there is a plain copy without `.git`,
-  synced from the local checkout with `git archive`.
-- Third-party sources come through mirrors; the list is in `shared/setup_deps.sh`.
+- devbox reaches GitHub over HTTPS only (no SSH key there), so clone with the
+  `https://` URL; an `git@github.com:` URL fails with "Permission denied (publickey)".
+  The checkout there is a git clone; pushing to GitHub happens from the local machine.
+  `push` overwrites its files with the local commit (via `git archive`) and leaves
+  `.git` alone, so edits made only on devbox are lost on the next push.
+- Third-party sources are fetched from GitHub by commit (`shared/setup_deps.sh`);
+  `G1_GITHUB_MIRRORS` lists mirrors to try instead.
